@@ -1,4 +1,5 @@
 import * as T from "three";
+import { createTapePass } from "./tape.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   PLAN,
@@ -516,7 +517,7 @@ export function createWorld(host) {
     exitSign,
     flash,
     preview,
-    render,
+    renderTape: createTapePass(renderer, render),
     resize,
   };
 }

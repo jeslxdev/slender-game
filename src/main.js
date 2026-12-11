@@ -739,7 +739,8 @@ function draw(alpha) {
   }
   if (performance.now() > noticeUntil) $("notice").textContent = "";
   targeting();
-  world.render();
+  sound.breathe(Math.max(0, 1 - s.stamina.reserve / READY_AT));
+  world.renderTape(s.time, reducedMotion.matches);
 }
 function run() {
   last = performance.now();

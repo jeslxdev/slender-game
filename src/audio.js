@@ -1,7 +1,79 @@
+function makeBreath(ctx) {
+  const rate = 24000;
+  const buffer = ctx.createBuffer(1, Math.round(2.15 * rate), rate);
+  const samples = buffer.getChannelData(0);
+  let low = 0,
+    high = 0,
+    voicePhase = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    // A short, brighter intake followed by a longer, slightly voiced exhale.
+    const inhale = t < 0.75;
+    const phase = inhale ? t / 0.63 : (t - 0.75) / 1.12;
+    if (phase <= 0 || phase >= 1) continue;
+    const white = Math.random() * 2 - 1;
+    low += 0.052 * (white - low);
+    high += (inhale ? 0.68 : 0.25) * (white - high);
+    voicePhase += (2 * Math.PI * (112 - 27 * phase)) / rate;
+    const throat = inhale
+      ? 0
+      : 0.1 * Math.sin(voicePhase) + 0.035 * Math.sin(voicePhase * 2);
+    const envelope = Math.pow(Math.sin(Math.PI * phase), inhale ? 1.25 : 0.85);
+    samples[i] = envelope * ((high - low) * (inhale ? 0.88 : 1.35) + throat);
+  }
+  return buffer;
+}
+
 export function soundSystem() {
   let ctx,
     master,
     enabled = true;
+  let breathBuffer,
+    breath,
+    breathGain,
+    lastEffort = 0;
+
+  function stopBreath() {
+    if (!breath) return;
+    const now = ctx.currentTime;
+    breathGain.gain.cancelScheduledValues(now);
+    breathGain.gain.setTargetAtTime(0, now, 0.018);
+    breath.stop(now + 0.09);
+    breath = null;
+    lastEffort = 0;
+  }
+
+  function breathe(effort) {
+    if (!ctx || !enabled || effort <= 0) {
+      stopBreath();
+      return;
+    }
+    if (!breath) {
+      breathBuffer ??= makeBreath(ctx);
+      const source = ctx.createBufferSource(),
+        gain = ctx.createGain();
+      source.buffer = breathBuffer;
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(master);
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start();
+      breath = source;
+      breathGain = gain;
+    }
+    // Avoid scheduling the same automation on every rendered frame.
+    if (Math.abs(lastEffort - effort) < 0.01) return;
+    lastEffort = effort;
+    breathGain.gain.setTargetAtTime(0.94 * effort, ctx.currentTime, 0.13);
+    breath.playbackRate.setTargetAtTime(
+      0.82 + 0.78 * effort,
+      ctx.currentTime,
+      0.18,
+    );
+  }
   function wake() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -23,6 +95,7 @@ export function soundSystem() {
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
   }
   function level(active) {
+    if (!active) stopBreath();
     if (ctx)
       master.gain.setTargetAtTime(
         active && enabled ? 0.42 : 0,
@@ -46,7 +119,9 @@ export function soundSystem() {
     wake,
     level,
     tone,
+    breathe,
     capture(duration) {
+      stopBreath();
       if (!ctx || !enabled) return;
       const start = ctx.currentTime;
       tone(91, 0.65, 0.24, "sawtooth");
@@ -80,6 +155,7 @@ export function soundSystem() {
     },
     set(value) {
       enabled = value;
+      if (!value) stopBreath();
     },
   };
 }
