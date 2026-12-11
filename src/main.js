@@ -3,14 +3,16 @@ import { createWorld } from "./world.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import {
-  PLAN,
-  TILE,
-  SPAWN,
-  PAGES,
-  free,
-  center,
-  pathBetween,
-} from "./level.js";
+  createPhysics,
+  place,
+  drive,
+  grounded,
+  steerAroundBoards,
+  TICK,
+  WALK,
+  SPRINT,
+} from "./physics.js";
+import { PLAN, TILE, SPAWN, PAGES, center, pathBetween } from "./level.js";
 
 const $ = (id) => document.getElementById(id);
 const shapes = {
@@ -56,6 +58,7 @@ const stored = read("limiar.archive", []),
       : [],
   );
 const sound = soundSystem();
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let audible = read("limiar.audio", true) !== false;
 let mode = "menu",
   world,
@@ -240,6 +243,7 @@ function start() {
     return;
   }
   session = {
+    physics: createPhysics(),
     x: center(SPAWN[0]),
     z: center(SPAWN[1]),
     yaw: 0,
@@ -249,7 +253,12 @@ function start() {
     pages: new Set(),
     light: true,
     time: 0,
-    step: 0,
+    phase: 0,
+    gait: 0,
+    speed: 0,
+    enemyPhase: 0,
+    enemyGait: 0,
+    enemyYaw: 0,
     enemyX: center(1),
     enemyZ: center(1),
     hunt: false,
@@ -259,6 +268,7 @@ function start() {
   };
   world.notes.forEach((m) => (m.visible = true));
   world.enemy.visible = false;
+  world.pose(0, 0);
   world.exitSign.material.color.setHex(0xffffff);
   world.camera.fov = 68;
   world.camera.updateProjectionMatrix();
@@ -358,30 +368,6 @@ window.addEventListener("blur", pause);
 document.addEventListener("pointerlockchange", () => {
   if (!document.pointerLockElement && mode === "playing") pause();
 });
-function walkable(x, z) {
-  const r = 0.24;
-  return (
-    [-r, r].every((dx) =>
-      [-r, r].every((dz) =>
-        free(Math.floor((x + dx) / TILE), Math.floor((z + dz) / TILE)),
-      ),
-    ) &&
-    world.notes.every(
-      (m, i) =>
-        !mountBlock[i] ||
-        Math.abs(x - m.position.x) > 0.63 ||
-        Math.abs(z - m.position.z) > 0.31,
-    )
-  );
-}
-const mountBlock = PAGES.map(([x, z]) =>
-  [
-    [0, -1],
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-  ].every(([dx, dz]) => free(x + dx, z + dz)),
-);
 function look(dx, dy) {
   const s = session;
   s.yaw -= dx * 0.0026;
@@ -488,17 +474,11 @@ function relocate() {
   const [x, z] = choices[Math.floor(Math.random() * choices.length)];
   s.enemyX = center(x);
   s.enemyZ = center(z);
+  place(s.physics.enemy, s.enemyX, s.enemyZ);
+  s.enemyGait = 0;
   s.path = [];
   s.gaze = 0;
   s.grace = 2.5;
-}
-function clearSight(ax, az, bx, bz) {
-  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.35);
-  for (let i = 1; i < n; i++) {
-    const t = i / n;
-    if (!free(...tile(ax + (bx - ax) * t, az + (bz - az) * t))) return false;
-  }
-  return true;
 }
 function chase(dt) {
   const s = session;
@@ -513,7 +493,9 @@ function chase(dt) {
     d > 0.01 &&
     (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / d > 0.9 &&
     Math.abs(s.pitch) < 0.5 &&
-    clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+    s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+  let targetVX = 0,
+    targetVZ = 0;
   s.gaze = watching ? s.gaze + dt : 0;
   s.grace = Math.max(0, s.grace - dt);
   if (s.gaze > 1.1) {
@@ -523,7 +505,7 @@ function chase(dt) {
   } else if (
     d < 0.75 &&
     s.grace <= 0 &&
-    clearSight(s.x, s.z, s.enemyX, s.enemyZ)
+    s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ)
   ) {
     mode = "captured";
     cancelAnimationFrame(raf);
@@ -546,24 +528,21 @@ function chase(dt) {
       s.path = [];
     }
     if (target) {
-      const tx = target[0] - s.enemyX,
-        tz = target[1] - s.enemyZ,
-        len = Math.hypot(tx, tz),
-        step = Math.min(len, (1.3 + s.pages.size * 0.19) * dt);
-      if (len > 0.001) {
-        const xx = s.enemyX + (tx / len) * step,
-          zz = s.enemyZ + (tz / len) * step;
-        if (free(...tile(xx, zz))) {
-          s.enemyX = xx;
-          s.enemyZ = zz;
-        }
-      }
-      if (len <= step + 0.005) s.path.shift();
+      const [wx, wz] = steerAroundBoards(s.enemyX, s.enemyZ, ...target);
+      const tx = wx - s.enemyX,
+        tz = wz - s.enemyZ;
+      const scale = Math.min(
+        1 / dt,
+        (1.3 + s.pages.size * 0.19) / Math.max(0.001, Math.hypot(tx, tz)),
+      );
+      targetVX = tx * scale;
+      targetVZ = tz * scale;
+      if (Math.hypot(target[0] - s.enemyX, target[1] - s.enemyZ) < 0.1)
+        s.path.shift();
     }
   }
+  drive(s.physics.enemy, targetVX, targetVZ, 28);
   e.visible = true;
-  e.position.set(s.enemyX, 0, s.enemyZ);
-  e.lookAt(s.x, 0, s.z);
 }
 function targeting() {
   const s = session,
@@ -581,7 +560,7 @@ function targeting() {
       d < best &&
       (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / Math.max(0.01, d) >
         0.43 &&
-      clearSight(s.x, s.z, p.x, p.z)
+      s.physics.clearSight(s.x, s.z, p.x, p.z)
     ) {
       near = p.id;
       best = d;
@@ -652,46 +631,117 @@ function update(dt) {
       moving &&
       !s.spent &&
       (keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.run);
+  const { world: physics, player, enemy } = s.physics;
+  const speed = (running ? SPRINT : WALK) / len;
+  const vx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed;
+  const vz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
+  const traction = grounded(physics, player) ? 1 : 0.22;
+  drive(player, vx, vz, (moving ? 18 : 26) * traction);
+  chase(dt);
+  if (mode !== "playing") return;
+  physics.step(dt);
+  s.x = player.position.x;
+  s.z = player.position.z;
+  const travel = Math.hypot(
+    s.x - player.previousPosition.x,
+    s.z - player.previousPosition.z,
+  );
+  s.speed = grounded(physics, player) ? travel / dt : 0;
+  const sprinting = running && s.speed > 0.45;
   s.energy = Math.max(
     0,
-    Math.min(1, s.energy + dt * (running ? -0.16 : 0.105)),
+    Math.min(1, s.energy + dt * (sprinting ? -0.16 : 0.105)),
   );
   if (s.energy === 0) s.spent = true;
   if (s.energy > 0.33) s.spent = false;
-  const speed = ((running ? 4.55 : 2.65) * dt) / len,
-    dx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed,
-    dz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
-  if (walkable(s.x + dx, s.z)) s.x += dx;
-  if (walkable(s.x, s.z + dz)) s.z += dz;
-  if (moving) {
-    const old = s.step;
-    s.step += dt * (running ? 11.5 : 8);
-    if (Math.floor(old / Math.PI) !== Math.floor(s.step / Math.PI))
-      sound.tone(62, 0.105, 0.14, "triangle");
-  }
-  world.camera.position.set(
-    s.x,
-    1.58 + (moving ? Math.sin(s.step) * 0.032 : 0),
-    s.z,
+
+  // One footfall per half-cycle. Longer strides keep a sprint from sounding like a shuffle.
+  const intensity = Math.min(
+    1,
+    Math.max(0, (s.speed - WALK) / (SPRINT - WALK)),
   );
-  world.camera.rotation.set(s.pitch, s.yaw, 0, "YXZ");
+  const oldPhase = s.phase;
+  if (s.speed > 0.08) s.phase += (Math.PI * travel) / (1.13 + 0.24 * intensity);
+  s.gait +=
+    (Math.min(1.35, s.speed / WALK) - s.gait) * (1 - Math.exp(-12 * dt));
+  if (Math.floor(oldPhase / Math.PI) !== Math.floor(s.phase / Math.PI)) {
+    const left = Math.floor(s.phase / Math.PI) % 2 === 0;
+    sound.tone(
+      left ? 66 : 60,
+      0.1 + 0.025 * intensity,
+      0.1 + 0.07 * intensity,
+      "triangle",
+    );
+  }
+
+  s.enemyX = enemy.position.x;
+  s.enemyZ = enemy.position.z;
+  const ex = s.enemyX - enemy.previousPosition.x,
+    ez = s.enemyZ - enemy.previousPosition.z;
+  const stride = Math.hypot(ex, ez);
+  s.enemyPhase += (stride * Math.PI) / 1.12;
+  s.enemyGait +=
+    (Math.min(1, stride / dt / 1.4) - s.enemyGait) * (1 - Math.exp(-12 * dt));
+  const heading =
+    stride > dt * 0.08
+      ? Math.atan2(ex, ez)
+      : Math.atan2(s.x - s.enemyX, s.z - s.enemyZ);
+  const turn = Math.atan2(
+    Math.sin(heading - s.enemyYaw),
+    Math.cos(heading - s.enemyYaw),
+  );
+  s.enemyYaw += turn * (1 - Math.exp(-10 * dt));
+}
+function draw(alpha) {
+  const s = session,
+    { player, enemy } = s.physics;
+  const interpolate = (a, b) => a + (b - a) * alpha;
+  const motion = reducedMotion.matches ? 0 : s.gait;
+  const sway = Math.sin(s.phase) * 0.02 * motion;
+  const rise = (0.45 - Math.cos(2 * s.phase) * 0.55) * 0.046 * motion;
+  const eye =
+    interpolate(player.previousPosition.y, player.position.y) -
+    player.height / 2 +
+    1.58;
+  world.camera.position.set(
+    interpolate(player.previousPosition.x, s.x) + Math.cos(s.yaw) * sway,
+    eye + rise,
+    interpolate(player.previousPosition.z, s.z) - Math.sin(s.yaw) * sway,
+  );
+  world.camera.rotation.set(
+    s.pitch - Math.cos(2 * s.phase) * 0.004 * motion,
+    s.yaw,
+    -sway * 0.25,
+    "YXZ",
+  );
+  world.enemy.position.set(
+    interpolate(enemy.previousPosition.x, s.enemyX),
+    interpolate(enemy.previousPosition.y, enemy.position.y) - enemy.height / 2,
+    interpolate(enemy.previousPosition.z, s.enemyZ),
+  );
+  world.enemy.rotation.y = s.enemyYaw;
+  world.pose(s.enemyPhase, s.enemyGait);
   world.flash.value = s.light ? 1.5 : 0;
   $("energy").style.width = s.energy * 100 + "%";
   if (performance.now() > noticeUntil) $("notice").textContent = "";
-  chase(dt);
-  if (mode === "playing") {
-    targeting();
-    world.render();
-  }
+  targeting();
+  world.render();
 }
 function run() {
   last = performance.now();
+  let accumulator = 0;
   function frame(t) {
     if (mode !== "playing") return;
-    const dt = Math.min(0.075, (t - last) / 1000);
+    accumulator += Math.min(0.18, (t - last) / 1000);
     last = t;
-    update(dt);
-    if (mode === "playing") raf = requestAnimationFrame(frame);
+    while (accumulator >= TICK && mode === "playing") {
+      update(TICK);
+      accumulator -= TICK;
+    }
+    if (mode !== "playing") return;
+    draw(accumulator / TICK);
+    raf = requestAnimationFrame(frame);
   }
+  draw(1);
   raf = requestAnimationFrame(frame);
 }

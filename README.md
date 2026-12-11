@@ -32,6 +32,8 @@ A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exp
 
 O cenário é renderizado com Three.js. O mapa, os pontos de coleta e a busca de caminhos estão em `src/level.js`. As texturas e o modelo da figura são gerados em `src/world.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`.
 
+O movimento usa cannon-es em `src/physics.js`. A simulação roda a 90 passos por segundo, com interpolação da posição para a câmera. A distância percorrida controla os passos no carpete e o balanço da câmera. A preferência de movimento reduzido do sistema desativa esse balanço.
+
 ```sh
 npm test
 npm run build

@@ -163,17 +163,21 @@ function figure() {
   const g = new T.Group(),
     suit = new T.MeshBasicMaterial({ color: 0x11120f }),
     face = new T.MeshBasicMaterial({ color: 0xb5b29c });
-  const limb = (a, b, r1, r2, mat = suit) => {
+  function joint(parent, x, y, z) {
+    const pivot = new T.Group();
+    pivot.position.set(x, y, z);
+    parent.add(pivot);
+    return pivot;
+  }
+  const limb = (a, b, r1, r2, mat = suit, parent = g) => {
     const from = new T.Vector3(...a),
       to = new T.Vector3(...b),
       v = to.clone().sub(from);
     const o = new T.Mesh(new T.CylinderGeometry(r2, r1, v.length(), 8), mat);
     o.position.copy(from.add(to).multiplyScalar(0.5));
     o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
-    g.add(o);
+    parent.add(o);
   };
-  limb([-0.13, 1.22, 0], [-0.24, 0.04, 0.02], 0.105, 0.048);
-  limb([0.13, 1.22, 0], [0.22, 0.04, -0.01], 0.105, 0.048);
   limb([0, 1.12, 0], [0, 2.02, 0], 0.17, 0.255);
   const shirt = new T.BufferGeometry();
   shirt.setAttribute(
@@ -190,16 +194,35 @@ function figure() {
     ),
   );
   limb([0, 1.76, 0.245], [0, 2.018, 0.24], 0.018, 0.029);
+  const limbs = [];
   for (const side of [-1, 1]) {
-    limb([side * 0.23, 1.99, 0], [side * 0.34, 1.44, 0], 0.09, 0.058);
-    limb([side * 0.34, 1.44, 0], [side * 0.42, 0.94, 0.035], 0.06, 0.04);
+    const hip = joint(g, side * 0.13, 1.21, 0);
+    const knee = joint(hip, side * 0.035, -0.6, 0.016);
+    limb([0, 0, 0], [side * 0.035, -0.6, 0.016], 0.105, 0.068, suit, hip);
+    limb([0, 0, 0], [side * 0.03, -0.55, -0.016], 0.068, 0.047, suit, knee);
+    const foot = new T.Mesh(new T.SphereGeometry(1, 12, 8), suit);
+    foot.scale.set(0.072, 0.055, 0.14);
+    foot.position.set(side * 0.03, -0.55, 0.045);
+    knee.add(foot);
+    const shoulder = joint(g, side * 0.23, 1.99, 0);
+    limb([0, 0, 0], [side * 0.11, -0.55, 0], 0.09, 0.058, suit, shoulder);
     limb(
-      [side * 0.42, 0.94, 0.035],
-      [side * 0.43, 0.82, 0.04],
+      [side * 0.11, -0.55, 0],
+      [side * 0.19, -1.05, 0.035],
+      0.06,
+      0.04,
+      suit,
+      shoulder,
+    );
+    limb(
+      [side * 0.19, -1.05, 0.035],
+      [side * 0.2, -1.17, 0.04],
       0.043,
       0.022,
       face,
+      shoulder,
     );
+    limbs.push({ hip, knee, shoulder, side });
   }
   // Taper the jaw and shade the blank face so its shape reads in close-up.
   const skull = new T.SphereGeometry(1, 64, 48);
@@ -226,7 +249,15 @@ function figure() {
   head.scale.set(0.14, 0.22, 0.14);
   g.add(head);
   limb([0, 1.98, 0], [0, 2.11, 0], 0.075, 0.078, face);
-  return g;
+  function pose(phase, weight) {
+    for (const { hip, knee, shoulder, side } of limbs) {
+      const swing = Math.sin(phase) * side;
+      hip.rotation.x = -swing * 0.39 * weight;
+      knee.rotation.x = Math.max(0, -Math.cos(phase) * side) * 0.55 * weight;
+      shoulder.rotation.x = swing * 0.23 * weight;
+    }
+  }
+  return { enemy: g, pose };
 }
 export function createWorld(host) {
   const renderer = new T.WebGLRenderer({
@@ -416,7 +447,7 @@ export function createWorld(host) {
     scene.add(new T.Mesh(mergeGeometries(list), material));
     list.forEach((g) => g.dispose());
   }
-  const enemy = figure();
+  const { enemy, pose } = figure();
   scene.add(enemy);
   const shadowMap = canvasTexture(
     64,
@@ -449,6 +480,7 @@ export function createWorld(host) {
   shadow.position.y = 0.012;
   enemy.add(shadow);
   function preview() {
+    pose(0, 0);
     camera.fov = 69;
     camera.position.set(center(8) - 0.65, 1.52, center(15) + 0.9);
     camera.lookAt(center(8) + 2.7, 1.7, center(12));
@@ -478,6 +510,7 @@ export function createWorld(host) {
     camera,
     renderer,
     enemy,
+    pose,
     notes,
     door,
     exitSign,
