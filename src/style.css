@@ -561,6 +561,15 @@ kbd {
   position: absolute;
   inset: 0;
 }
+#game.captured > :not(#viewport) {
+  display: none;
+}
+#game.blackout {
+  background: #000;
+}
+#game.blackout #viewport {
+  visibility: hidden;
+}
 .game-vignette {
   box-shadow: inset 0 0 12vw #0007;
   pointer-events: none;

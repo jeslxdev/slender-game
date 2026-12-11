@@ -1,6 +1,7 @@
 import "./style.css";
 import { createWorld } from "./world.js";
 import { soundSystem } from "./audio.js";
+import { playCapture } from "./capture.js";
 import {
   PLAN,
   TILE,
@@ -266,6 +267,8 @@ function start() {
   counter();
   $("lamp-state").textContent = "LANTERNA LIGADA";
   document.body.classList.add("playing");
+  game.classList.remove("captured", "blackout");
+  game.inert = false;
   game.hidden = false;
   game.prepend(viewport);
   world.resize();
@@ -314,6 +317,8 @@ function menu() {
   if (dialog.open) dialog.close();
   $("feed").prepend(viewport);
   game.hidden = true;
+  game.classList.remove("captured", "blackout");
+  game.inert = false;
   document.body.classList.remove("playing");
   world.notes.forEach((m) => (m.visible = true));
   world.preview();
@@ -520,7 +525,16 @@ function chase(dt) {
     s.grace <= 0 &&
     clearSight(s.x, s.z, s.enemyX, s.enemyZ)
   ) {
-    finish(false);
+    mode = "captured";
+    cancelAnimationFrame(raf);
+    clearInput();
+    unlock();
+    game.inert = true;
+    game.classList.add("captured");
+    e.visible = true;
+    e.position.set(s.enemyX, 0, s.enemyZ);
+    e.lookAt(s.x, 0, s.z);
+    playCapture(world, game, sound, () => finish(false));
     return;
   } else if (!watching && s.grace <= 0) {
     const et = tile(s.enemyX, s.enemyZ),

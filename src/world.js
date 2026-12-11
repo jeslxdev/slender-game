@@ -201,7 +201,27 @@ function figure() {
       face,
     );
   }
-  const head = new T.Mesh(new T.SphereGeometry(1, 16, 12), face);
+  // Taper the jaw and shade the blank face so its shape reads in close-up.
+  const skull = new T.SphereGeometry(1, 64, 48);
+  const vertices = skull.attributes.position;
+  const skin = [];
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      y = vertices.getY(i),
+      z = vertices.getZ(i);
+    const jaw = 1 - 0.35 * Math.max(0, -y);
+    const bridge =
+      Math.exp(-x * x * 34 - (y + 0.08) ** 2 * 10) * Math.max(0, z);
+    vertices.setXYZ(i, x * jaw, y, z * jaw + bridge * 0.085);
+    const shade = Math.max(0.095, 0.35 + 0.47 * z + 0.23 * y - 0.35 * x);
+    skin.push(shade * 0.86, shade * 0.81, shade * 0.69);
+  }
+  skull.setAttribute("color", new T.Float32BufferAttribute(skin, 3));
+  const head = new T.Mesh(
+    skull,
+    new T.MeshBasicMaterial({ vertexColors: true }),
+  );
+  head.name = "head";
   head.position.y = 2.23;
   head.scale.set(0.14, 0.22, 0.14);
   g.add(head);
