@@ -26,6 +26,8 @@ Abra o endereço local mostrado pelo Vite. O navegador precisa oferecer WebGL 2.
 
 Se o navegador bloquear a captura do mouse, arraste a cena para olhar ao redor. Em telas sensíveis ao toque, use o controle à esquerda para andar, arraste à direita para olhar e toque no aviso de interação para recolher uma página ou abrir a porta.
 
+Correr gasta fôlego conforme a velocidade atingida. Quando a barra entra no último terço, a corrida perde velocidade. Se ela zerar, você ainda pode caminhar. Após uma breve pausa, o fôlego volta mais rápido em repouso e a corrida fica disponível novamente aos 35%.
+
 A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exploração começa com o contador da partida zerado.
 
 ## Desenvolvimento

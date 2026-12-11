@@ -609,15 +609,36 @@ kbd {
   pointer-events: none;
 }
 .stamina {
-  width: 98px;
-  height: 4px;
-  background: #ffffff30;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  width: 135px;
+  font-size: 9px;
+  color: #eae6ce;
 }
-.stamina i {
-  display: block;
-  height: 100%;
+.stamina meter {
+  appearance: none;
+  grid-column: 1 / -1;
   width: 100%;
-  background: var(--gold);
+  height: 5px;
+  border: 0;
+  background: #35362d;
+  --fill: var(--gold);
+}
+.stamina meter::-webkit-meter-bar {
+  background: #35362d;
+  border: 0;
+  border-radius: 0;
+  height: 5px;
+}
+.stamina meter::-webkit-meter-optimum-value {
+  background: var(--fill);
+}
+.stamina meter::-moz-meter-bar {
+  background: var(--fill);
+}
+.stamina.exhausted meter {
+  --fill: #e8a37c;
 }
 #notice,
 #interact {

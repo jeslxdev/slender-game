@@ -3,6 +3,12 @@ import { createWorld } from "./world.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import {
+  freshStamina,
+  sprintSpeed,
+  updateStamina,
+  READY_AT,
+} from "./stamina.js";
+import {
   createPhysics,
   place,
   drive,
@@ -248,8 +254,7 @@ function start() {
     z: center(SPAWN[1]),
     yaw: 0,
     pitch: 0,
-    energy: 1,
-    spent: false,
+    stamina: freshStamina(),
     pages: new Set(),
     light: true,
     time: 0,
@@ -628,11 +633,9 @@ function update(dt) {
     len = Math.max(1, Math.hypot(f, r));
   const moving = Math.abs(f) + Math.abs(r) > 0.05,
     running =
-      moving &&
-      !s.spent &&
-      (keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.run);
+      moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.run);
   const { world: physics, player, enemy } = s.physics;
-  const speed = (running ? SPRINT : WALK) / len;
+  const speed = (running ? sprintSpeed(s.stamina) : WALK) / len;
   const vx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed;
   const vz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
   const traction = grounded(physics, player) ? 1 : 0.22;
@@ -647,13 +650,7 @@ function update(dt) {
     s.z - player.previousPosition.z,
   );
   s.speed = grounded(physics, player) ? travel / dt : 0;
-  const sprinting = running && s.speed > 0.45;
-  s.energy = Math.max(
-    0,
-    Math.min(1, s.energy + dt * (sprinting ? -0.16 : 0.105)),
-  );
-  if (s.energy === 0) s.spent = true;
-  if (s.energy > 0.33) s.spent = false;
+  updateStamina(s.stamina, s.speed, dt);
 
   // One footfall per half-cycle. Longer strides keep a sprint from sounding like a shuffle.
   const intensity = Math.min(
@@ -722,7 +719,24 @@ function draw(alpha) {
   world.enemy.rotation.y = s.enemyYaw;
   world.pose(s.enemyPhase, s.enemyGait);
   world.flash.value = s.light ? 1.5 : 0;
-  $("energy").style.width = s.energy * 100 + "%";
+  const percent = Math.floor(s.stamina.reserve * 100);
+  const meter = $("stamina-meter");
+  const state = s.stamina.exhausted ? "RECUPERANDO" : "FÔLEGO";
+  if (meter.value !== percent || $("stamina-state").textContent !== state) {
+    meter.value = percent;
+    $("stamina-state").textContent = state;
+    $("stamina-value").textContent = percent + "%";
+    meter.parentElement.classList.toggle("exhausted", s.stamina.exhausted);
+    meter.setAttribute(
+      "aria-valuetext",
+      s.stamina.exhausted
+        ? percent +
+            "%, corrida disponível a partir de " +
+            Math.round(READY_AT * 100) +
+            "%"
+        : percent + "%, corrida disponível",
+    );
+  }
   if (performance.now() > noticeUntil) $("notice").textContent = "";
   targeting();
   world.render();

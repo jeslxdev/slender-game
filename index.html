@@ -107,7 +107,17 @@
       <div class="cross">+</div>
       <div class="game-bottom">
         <span id="lamp-state">LANTERNA LIGADA</span>
-        <div class="stamina"><i id="energy"></i></div>
+        <div class="stamina">
+          <span id="stamina-state">FÔLEGO</span
+          ><span id="stamina-value">100%</span>
+          <meter
+            id="stamina-meter"
+            aria-label="Fôlego para correr"
+            min="0"
+            max="100"
+            value="100"
+          ></meter>
+        </div>
       </div>
       <div id="notice" role="status"></div>
       <button id="interact" hidden></button>
