@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#10110d" />
+    <title>Slender / Backrooms — Arquivo Limiar</title>
+    <link rel="icon" type="image/svg+xml" href="./limiar.svg" />
+  </head>
+  <body>
+    <header class="mast">
+      <a class="brand" href="#terminal" aria-label="Arquivo Limiar, terminal"
+        ><img src="./limiar.svg" alt="" />ARQUIVO<span>LIMIAR</span></a
+      >
+      <nav aria-label="Navegação">
+        <button class="tab active" data-tab="terminal">Terminal</button
+        ><button class="tab" data-tab="archive">
+          Arquivos <span id="archive-num">00</span>
+        </button>
+      </nav>
+      <button class="sound" id="sound" aria-pressed="true">
+        <i data-icon="volume"></i><span>Áudio ligado</span>
+      </button>
+    </header>
+    <main>
+      <section id="terminal" aria-label="Terminal de exploração">
+        <div class="sectionline">
+          <span><i class="status-dot"></i> TERMINAL DE OBSERVAÇÃO</span
+          ><span class="online">SISTEMA ONLINE</span>
+        </div>
+        <div class="console">
+          <div class="feed" id="feed">
+            <div id="viewport"></div>
+            <div class="patina"></div>
+            <div class="shade"></div>
+            <div class="feed-top">
+              <span class="rec"><b></b> REC</span
+              ><span>CAM_01 <em>/</em> SETOR A</span>
+            </div>
+            <div class="headline">
+              <div class="tape">
+                FITA 001 <span>//</span> TERROR EM PRIMEIRA PESSOA
+              </div>
+              <h1>SLENDER<span>BACKROOMS</span></h1>
+              <div class="feed-credit"><i></i> FILMAGEM RECUPERADA</div>
+            </div>
+            <span class="timecode" id="timecode">00:00:00</span
+            ><i class="corner tl"></i><i class="corner tr"></i
+            ><i class="corner bl"></i><i class="corner br"></i>
+          </div>
+          <aside class="dossier">
+            <div class="case-label">
+              <span class="folder" data-icon="folder"></span> DOSSIÊ DE CAMPO
+              <span class="case-index">/ 001</span>
+            </div>
+            <h2>Nível 0</h2>
+            <div class="location"><span></span> OS CORREDORES</div>
+            <p>
+              Luzes fluorescentes, carpete úmido e corredores que se repetem.
+              Existe uma saída. Você não está sozinho.
+            </p>
+            <div class="objective">
+              <i data-icon="pages"></i>
+              <div>
+                <small>OBJETIVO</small><strong>Encontre as 8 páginas</strong>
+              </div>
+            </div>
+            <button class="primary" id="start">
+              <i data-icon="play"></i> Iniciar exploração
+              <i class="end" data-icon="arrow"></i>
+            </button>
+            <button class="controls-link" id="show-controls">
+              <i data-icon="keyboard"></i> Ver controles
+            </button>
+          </aside>
+        </div>
+        <div class="under">
+          <span><i data-icon="signal"></i> SINAL ESTÁVEL</span
+          ><span>FEED ANALÓGICO <b>/</b> CAM_01</span>
+        </div>
+      </section>
+      <section id="archive" hidden>
+        <div class="sectionline">
+          <span><i class="status-dot"></i> ARQUIVO DE CAMPO</span
+          ><span id="archive-count"></span>
+        </div>
+        <h2 class="arch-title">Páginas recuperadas</h2>
+        <div id="records"></div>
+      </section>
+    </main>
+    <footer>
+      <span>ARQUIVO LIMIAR <b>/</b> SISTEMA DE OBSERVAÇÃO</span
+      ><span>VER. 0.1</span>
+    </footer>
+    <div id="game" hidden>
+      <div class="patina"></div>
+      <div class="game-vignette"></div>
+      <div class="game-top">
+        <span class="rec"><b></b> REC</span><span id="page-count">00 / 08</span
+        ><button id="pause" aria-label="Pausar jogo">
+          <i data-icon="pause"></i>
+        </button>
+      </div>
+      <div class="cross">+</div>
+      <div class="game-bottom">
+        <span id="lamp-state">LANTERNA LIGADA</span>
+        <div class="stamina"><i id="energy"></i></div>
+      </div>
+      <div id="notice" role="status"></div>
+      <button id="interact" hidden></button>
+      <div id="mobile">
+        <div id="stick"><span></span></div>
+        <div class="touch-buttons">
+          <button id="touch-run" aria-label="Correr">
+            <i data-icon="run"></i></button
+          ><button id="touch-light" aria-label="Lanterna">
+            <i data-icon="light"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="dialog-box">
+        <button class="close" id="close" aria-label="Fechar">×</button>
+        <div class="case-label">ARQUIVO LIMIAR <span>/ TERMINAL</span></div>
+        <h2 id="dialog-title"></h2>
+        <div id="dialog-body"></div>
+        <div id="dialog-actions"></div>
+      </div>
+    </dialog>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+# Slender / Backrooms
+
+Jogo de terror em primeira pessoa para navegador, em português. Explore o Nível 0, recolha as oito páginas espalhadas pelos corredores e volte à porta de serviço perto do ponto inicial. O Slender Man começa a perseguir você depois da primeira coleta. Manter a lanterna apontada para o rosto dele por um instante faz a figura recuar.
+
+## Jogar localmente
+
+Com Node.js 24 e npm instalados, execute na pasta do repositório:
+
+```sh
+npm ci
+npm run dev
+```
+
+Abra o endereço local mostrado pelo Vite. O navegador precisa oferecer WebGL 2. As fontes, os sons e as texturas são carregados localmente ou gerados pelo jogo.
+
+## Controles
+
+| Ação                             | Computador                        |
+| -------------------------------- | --------------------------------- |
+| Andar                            | W, A, S, D                        |
+| Olhar                            | Mouse ou setas esquerda e direita |
+| Correr                           | Segurar Shift                     |
+| Recolher página ou abrir a saída | E                                 |
+| Alternar lanterna                | F                                 |
+| Pausar                           | Esc ou P                          |
+
+Se o navegador bloquear a captura do mouse, arraste a cena para olhar ao redor. Em telas sensíveis ao toque, use o controle à esquerda para andar, arraste à direita para olhar e toque no aviso de interação para recolher uma página ou abrir a porta.
+
+A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exploração começa com o contador da partida zerado.
+
+## Desenvolvimento
+
+O cenário é renderizado com Three.js. O mapa, os pontos de coleta e a busca de caminhos estão em `src/level.js`. As texturas e o modelo da figura são gerados em `src/world.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`.
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+O build para hospedagem estática é gerado em `dist/`.
