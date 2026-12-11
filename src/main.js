@@ -4,6 +4,13 @@ import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
 import {
+  trackEnd,
+  trackPage,
+  trackStart,
+  trackTick,
+  trackVisit,
+} from "./telemetry.js";
+import {
   freshStamina,
   sprintSpeed,
   updateStamina,
@@ -143,6 +150,7 @@ document.querySelector(".brand").onclick = (e) => {
   tab("terminal");
 };
 archive();
+trackVisit();
 function show(kind, title, html, actions) {
   dialogKind = kind;
   $("dialog-title").textContent = title;
@@ -299,6 +307,7 @@ function start() {
   game.prepend(viewport);
   world.resize();
   mode = "playing";
+  trackStart();
   sound.wake();
   sound.level(true);
   lock();
@@ -335,6 +344,8 @@ function resume() {
   run();
 }
 function menu() {
+  if (mode === "playing" || mode === "paused")
+    trackEnd("abandoned", session.pages.size, session.time);
   mode = "menu";
   cancelAnimationFrame(raf);
   unlock();
@@ -354,6 +365,7 @@ function menu() {
 }
 function finish(win) {
   mode = "ended";
+  trackEnd(win ? "escaped" : "captured", session.pages.size, session.time);
   cancelAnimationFrame(raf);
   unlock();
   sound.level(false);
@@ -602,6 +614,7 @@ function interact() {
   }
   const id = near;
   s.pages.add(id);
+  trackPage(s.pages.size, s.time);
   world.notes[id].visible = false;
   found.add(id);
   save("limiar.archive", [...found]);
@@ -629,6 +642,7 @@ $("interact").onclick = interact;
 function update(dt) {
   const s = session;
   s.time += dt;
+  trackTick(s.time);
   s.yaw +=
     ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) *
     dt *
