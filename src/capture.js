@@ -5,7 +5,7 @@ import * as T from "three";
 const cutAt = 1.68;
 const endAt = 2.12;
 
-export function playCapture(world, game, sound, done) {
+export function playCapture(world, game, sound, interference, done) {
   const { camera, enemy } = world;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const head = enemy.getObjectByName("head").getWorldPosition(new T.Vector3());
@@ -40,7 +40,7 @@ export function playCapture(world, game, sound, done) {
       if (!reduced) camera.rotateZ(0.022 * Math.sin(t * 39) * turn);
       camera.fov = 68 - 18 * approach;
       camera.updateProjectionMatrix();
-      world.renderTape(t, reduced, true);
+      world.renderTape(t, reduced, true, interference);
     }
     requestAnimationFrame(frame);
   }

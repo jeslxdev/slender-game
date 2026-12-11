@@ -267,6 +267,7 @@ function start() {
     enemyX: center(1),
     enemyZ: center(1),
     hunt: false,
+    interference: 0,
     path: [],
     gaze: 0,
     grace: 0,
@@ -492,13 +493,19 @@ function chase(dt) {
     dx = s.x - s.enemyX,
     dz = s.z - s.enemyZ,
     d = Math.hypot(dx, dz);
+  const inSight = d < 14 && s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+  const proximity = Math.min(1, Math.max(0, (14 - d) / 13));
+  const target =
+    proximity * proximity * (3 - 2 * proximity) * (inSight ? 1 : 0.28);
+  const response = target > s.interference ? 7 : 3.5;
+  s.interference += (target - s.interference) * (1 - Math.exp(-response * dt));
   const watching =
     s.light &&
     d < 11 &&
     d > 0.01 &&
     (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / d > 0.9 &&
     Math.abs(s.pitch) < 0.5 &&
-    s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+    inSight;
   let targetVX = 0,
     targetVZ = 0;
   s.gaze = watching ? s.gaze + dt : 0;
@@ -507,11 +514,7 @@ function chase(dt) {
     relocate();
     sound.tone(74, 0.4, 0.24);
     note("A figura recuou.", 2);
-  } else if (
-    d < 0.75 &&
-    s.grace <= 0 &&
-    s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ)
-  ) {
+  } else if (d < 0.75 && s.grace <= 0 && inSight) {
     mode = "captured";
     cancelAnimationFrame(raf);
     clearInput();
@@ -521,7 +524,7 @@ function chase(dt) {
     e.visible = true;
     e.position.set(s.enemyX, 0, s.enemyZ);
     e.lookAt(s.x, 0, s.z);
-    playCapture(world, game, sound, () => finish(false));
+    playCapture(world, game, sound, s.interference, () => finish(false));
     return;
   } else if (!watching && s.grace <= 0) {
     const et = tile(s.enemyX, s.enemyZ),
@@ -740,7 +743,8 @@ function draw(alpha) {
   if (performance.now() > noticeUntil) $("notice").textContent = "";
   targeting();
   sound.breathe(Math.max(0, 1 - s.stamina.reserve / READY_AT));
-  world.renderTape(s.time, reducedMotion.matches);
+  sound.interference(s.interference);
+  world.renderTape(s.time, reducedMotion.matches, false, s.interference);
 }
 function run() {
   last = performance.now();

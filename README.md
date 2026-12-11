@@ -43,3 +43,7 @@ npm run preview
 ```
 
 O build para hospedagem estática é gerado em `dist/`.
+
+## Áudio
+
+A respiração de cansaço usa uma gravação de AbuNijmeh após exercício, distribuída sob CC0. O arquivo acompanha o jogo. [Heavy_Breathing.wav no Freesound](https://freesound.org/people/AbuNijmeh/sounds/319103/)
