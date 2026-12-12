@@ -298,6 +298,10 @@ function start() {
     battery: 1,
     batteries: new Set(),
     stalk: 0,
+    // Quedas de energia: a primeira vem depois da segunda página.
+    power: true,
+    nextOutage: Infinity,
+    repair: 0,
     time: 0,
     phase: 0,
     gait: 0,
@@ -315,6 +319,7 @@ function start() {
   };
   world.notes.forEach((m) => (m.visible = true));
   world.batteries.forEach((b) => (b.visible = true));
+  world.setPower(true);
   lampLabel();
   world.enemy.visible = false;
   world.pose(0, 0);
@@ -564,7 +569,7 @@ function chase(dt) {
   s.grace = Math.max(0, s.grace - dt);
   // Fora de vista ele vai atrás: reaparece mais perto, cada vez mais cedo.
   s.stalk = !inSight && d > 10 ? s.stalk + dt : 0;
-  if (s.stalk > 24 - s.pages.size * 2) {
+  if (s.stalk > (24 - s.pages.size * 2) * (s.power ? 1 : 0.6)) {
     s.stalk = 0;
     relocate();
     s.grace = 1.2;
@@ -625,6 +630,8 @@ function targeting() {
     if (!s.batteries.has(i))
       targets.push({ x: b.position.x, z: b.position.z, id: "bat-" + i });
   });
+  if (!s.power)
+    targets.push({ x: world.breaker.x, z: world.breaker.z, id: "breaker" });
   targets.push({ ...world.door, id: "exit" });
   near = null;
   let best = 2.25;
@@ -647,7 +654,9 @@ function targeting() {
   if (near !== null)
     button.textContent =
       (isTouch() ? "" : "[E]  ") +
-      (near === "exit"
+      (near === "breaker"
+        ? "Religar o quadro (" + Math.round(s.repair * 100) + "%)"
+        : near === "exit"
         ? s.pages.size === 8
           ? "Abrir saída"
           : "Inspecionar saída"
@@ -660,7 +669,26 @@ function interact() {
   targeting();
   const s = session;
   if (near === null) return;
+  if (near === "breaker") {
+    // Três puxões na alavanca para religar.
+    s.repair = Math.min(1, s.repair + 0.34);
+    sound.tone(140, 0.09, 0.2);
+    if (s.repair >= 1) {
+      s.power = true;
+      s.repair = 0;
+      s.nextOutage = s.time + 75 + Math.random() * 45 - s.pages.size * 4;
+      world.setPower(true);
+      sound.tone(320, 0.3, 0.16);
+      note("Energia restabelecida.", 3);
+    } else note("A alavanca emperra… puxe de novo.", 2);
+    targeting();
+    return;
+  }
   if (near === "exit") {
+    if (!s.power) {
+      note("A porta é elétrica. Religue o quadro de energia.", 3);
+      return;
+    }
     if (s.pages.size === 8) finish(true);
     else note("Porta trancada • " + s.pages.size + " / 8 páginas");
     return;
@@ -685,6 +713,7 @@ function interact() {
   archive();
   counter();
   sound.tone(530, 0.18, 0.19);
+  if (s.pages.size === 2 && s.nextOutage === Infinity) s.nextOutage = s.time + 8;
   if (!s.hunt) {
     s.hunt = true;
     relocate();
@@ -707,6 +736,13 @@ function update(dt) {
   const s = session;
   s.time += dt;
   trackTick(s.time);
+  if (s.power && s.time > s.nextOutage) {
+    s.power = false;
+    s.repair = 0;
+    world.setPower(false);
+    sound.tone(46, 1.2, 0.3);
+    note("A luz caiu. Encontre o quadro de energia e religue.", 5);
+  }
   if (s.light) {
     const before = Math.ceil(s.battery * 100);
     s.battery = Math.max(0, s.battery - dt * DRAIN);

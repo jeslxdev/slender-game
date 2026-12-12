@@ -434,6 +434,8 @@ export function createWorld(host) {
     direction = { value: new T.Vector3() };
   const avatar = createPlayer();
   scene.add(avatar.root);
+  // Materiais do cenário que escurecem quando a luz cai.
+  const powered = [];
   for (const [type, list] of Object.entries(geos)) {
     if (!list.length) continue;
     const material = new T.MeshBasicMaterial({
@@ -462,6 +464,7 @@ export function createWorld(host) {
         );
     };
     scene.add(new T.Mesh(mergeGeometries(list), material));
+    powered.push(material);
     list.forEach((g) => g.dispose());
   }
   function panel(w, h, x, y, z, yaw, material) {
@@ -524,6 +527,52 @@ export function createWorld(host) {
       return group;
     });
   })();
+  // Quadro elétrico: numa parede a meia distância do início, longe das páginas.
+  const breaker = (() => {
+    const pick = rng(389),
+      options = [];
+    PLAN.forEach((row, z) =>
+      [...row].forEach((v, x) => {
+        const d = Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]);
+        if (v !== "." || d < 5 || d > 10) return;
+        if (PAGES.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 2)) return;
+        if (!mountPoint(x, z).partition) options.push([x, z]);
+      }),
+    );
+    const [x, z] = options.length
+      ? options[Math.floor(pick() * options.length)]
+      : SPAWN;
+    const p = mountPoint(x, z);
+    const box = new T.Group();
+    const cabinet = new T.Mesh(new T.BoxGeometry(0.62, 0.86, 0.14), mat(0x5d625e));
+    const lever = new T.Mesh(new T.BoxGeometry(0.08, 0.26, 0.08), mat(0x1d1d1b));
+    const lamp = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.05), mat(0x5cff7a));
+    const label = new T.Mesh(
+      new T.PlaneGeometry(0.5, 0.16),
+      mat(0xffffff, sign("ENERGIA", "#c9a227", "#1b1b1a")),
+    );
+    lever.position.set(0, 0.06, 0.1);
+    lamp.position.set(0.2, 0.3, 0.09);
+    label.position.set(0, -0.28, 0.072);
+    box.add(cabinet, lever, lamp, label);
+    box.position.set(p.x, 1.35, p.z);
+    box.rotation.y = p.yaw;
+    box.translateZ(0.07);
+    scene.add(box);
+    return { x: p.x, z: p.z, lever, lamp };
+  })();
+  function setPower(on) {
+    for (const m of powered) {
+      if (!m.userData.base) m.userData.base = m.color.clone();
+      m.color.copy(m.userData.base).multiplyScalar(on ? 1 : 0.18);
+    }
+    for (const c of [scene.fog.color, scene.background]) {
+      if (!c.base) c.base = c.clone();
+      c.copy(c.base).multiplyScalar(on ? 1 : 0.25);
+    }
+    breaker.lamp.material.color.setHex(on ? 0x5cff7a : 0xff3b2f);
+    breaker.lever.rotation.x = on ? 0 : 0.9;
+  }
   const door = mountPoint(...EXIT);
   panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
@@ -550,6 +599,7 @@ export function createWorld(host) {
     mat(0xffffff, sign(MAP.exitLabel, "#504e3c", "#e3dcae", 384)),
   );
   for (const [material, list] of boxes) {
+    powered.push(material);
     scene.add(new T.Mesh(mergeGeometries(list), material));
     list.forEach((g) => g.dispose());
   }
@@ -703,6 +753,8 @@ export function createWorld(host) {
     pose,
     notes,
     batteries,
+    breaker,
+    setPower,
     door,
     exitSign,
     flash,
