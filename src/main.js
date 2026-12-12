@@ -2,6 +2,7 @@ import "./style.css";
 import { createWorld } from "./world.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
+import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
 import {
   freshStamina,
   sprintSpeed,
@@ -262,6 +263,8 @@ function start() {
     yaw: 0,
     pitch: 0,
     stamina: freshStamina(),
+    breathClock: 0,
+    restPhase: 0,
     pages: new Set(),
     light: true,
     time: 0,
@@ -384,7 +387,7 @@ document.addEventListener("pointerlockchange", () => {
 function look(dx, dy) {
   const s = session;
   s.yaw -= dx * 0.0026;
-  s.pitch = Math.max(-1.15, Math.min(1.15, s.pitch - dy * 0.0024));
+  s.pitch = Math.max(-1.42, Math.min(1.15, s.pitch - dy * 0.0024));
 }
 let drag = null,
   stickId = null;
@@ -504,12 +507,7 @@ function chase(dt) {
   const response = target > s.interference ? 7 : 3.5;
   s.interference += (target - s.interference) * (1 - Math.exp(-response * dt));
   const watching =
-    s.light &&
-    d < 11 &&
-    d > 0.01 &&
-    (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) / d > 0.9 &&
-    Math.abs(s.pitch) < 0.5 &&
-    inSight;
+    s.light && world.illuminates(s.enemyX, 2.23, s.enemyZ) && inSight;
   let targetVX = 0,
     targetVZ = 0;
   s.gaze = watching ? s.gaze + dt : 0;
@@ -528,6 +526,7 @@ function chase(dt) {
     e.visible = true;
     e.position.set(s.enemyX, 0, s.enemyZ);
     e.lookAt(s.x, 0, s.z);
+    world.avatar.root.visible = false;
     playCapture(world, game, sound, s.interference, s.time, () =>
       finish(false),
     );
@@ -660,6 +659,10 @@ function update(dt) {
   );
   s.speed = grounded(physics, player) ? travel / dt : 0;
   updateStamina(s.stamina, s.speed, dt);
+  const effort = Math.max(0, 1 - s.stamina.reserve / READY_AT);
+  s.restPhase = (s.restPhase + dt * (1.48 + 0.68 * s.gait)) % (Math.PI * 2);
+  s.breathClock =
+    effort > 0 ? (s.breathClock + dt * breathRate(effort)) % BREATH_LOOP : 0;
 
   // One footfall per half-cycle. Longer strides keep a sprint from sounding like a shuffle.
   const intensity = Math.min(
@@ -709,10 +712,16 @@ function draw(alpha) {
     interpolate(player.previousPosition.y, player.position.y) -
     player.height / 2 +
     1.58;
+  const effort = Math.max(0, 1 - s.stamina.reserve / READY_AT);
+  s.breathClock = sound.breathe(effort, s.breathClock);
+  const lift = chestLift(s.restPhase, s.breathClock, effort);
+  const x = interpolate(player.previousPosition.x, s.x),
+    z = interpolate(player.previousPosition.z, s.z);
+  const eyeOffset = 0.055 + 0.105 * Math.max(0, -Math.sin(s.pitch));
   world.camera.position.set(
-    interpolate(player.previousPosition.x, s.x) + Math.cos(s.yaw) * sway,
-    eye + rise,
-    interpolate(player.previousPosition.z, s.z) - Math.sin(s.yaw) * sway,
+    x + Math.cos(s.yaw) * sway - eyeOffset * Math.sin(s.yaw),
+    eye + rise + (reducedMotion.matches ? 0 : lift * 0.33),
+    z - Math.sin(s.yaw) * sway - eyeOffset * Math.cos(s.yaw),
   );
   world.camera.rotation.set(
     s.pitch - Math.cos(2 * s.phase) * 0.004 * motion,
@@ -729,6 +738,22 @@ function draw(alpha) {
   if (world.enemy.visible)
     world.pose(s.enemyPhase, s.enemyGait, s.time, s.interference);
   world.flash.value = s.light ? 1.5 : 0;
+  world.avatar.pose({
+    x,
+    y: eye - 1.58,
+    z,
+    yaw: s.yaw,
+    pitch: s.pitch,
+    phase: s.phase,
+    gait: s.gait,
+    velocityX: player.velocity.x,
+    velocityZ: player.velocity.z,
+    lift,
+    aspect: world.camera.aspect,
+    light: s.light,
+    reduced: reducedMotion.matches,
+    physics: s.physics,
+  });
   const percent = Math.floor(s.stamina.reserve * 100);
   const meter = $("stamina-meter");
   const state = s.stamina.exhausted ? "RECUPERANDO" : "FÔLEGO";
@@ -749,7 +774,6 @@ function draw(alpha) {
   }
   if (performance.now() > noticeUntil) $("notice").textContent = "";
   targeting();
-  sound.breathe(Math.max(0, 1 - s.stamina.reserve / READY_AT));
   sound.interference(s.interference);
   world.renderTape(s.time, reducedMotion.matches, false, s.interference);
 }

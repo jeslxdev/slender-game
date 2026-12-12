@@ -1,4 +1,5 @@
 import { createSlender } from "./slender.js";
+import { createPlayer } from "./player.js";
 import * as T from "three";
 import { createTapePass } from "./tape.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -339,7 +340,10 @@ export function createWorld(host) {
     }),
   );
   const flash = { value: 0 },
+    lampOrigin = { value: new T.Vector3() },
     direction = { value: new T.Vector3() };
+  const avatar = createPlayer();
+  scene.add(avatar.root);
   for (const [type, list] of Object.entries(geos)) {
     const material = new T.MeshBasicMaterial({
       map: tex[type],
@@ -348,6 +352,7 @@ export function createWorld(host) {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.flashPower = flash;
       shader.uniforms.flashDirection = direction;
+      shader.uniforms.lampOrigin = lampOrigin;
       shader.vertexShader =
         "varying vec3 lampPosition;\n" +
         shader.vertexShader.replace(
@@ -355,12 +360,12 @@ export function createWorld(host) {
           "#include <worldpos_vertex>\nlampPosition=(modelMatrix*vec4(transformed,1.)).xyz;",
         );
       shader.fragmentShader =
-        "varying vec3 lampPosition; uniform float flashPower; uniform vec3 flashDirection;\n" +
+        "varying vec3 lampPosition; uniform float flashPower; uniform vec3 lampOrigin; uniform vec3 flashDirection;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `vec3 paperColor=diffuseColor.rgb;
         #include <color_fragment>
-        vec3 delta=lampPosition-cameraPosition;
+        vec3 delta=lampPosition-lampOrigin;
         float cone=smoothstep(.83,.975,dot(normalize(delta),flashDirection));
         diffuseColor.rgb+=paperColor*vec3(1.,.97,.84)*flashPower*cone/(1.+dot(delta,delta)*.09);`,
         );
@@ -459,6 +464,7 @@ export function createWorld(host) {
   shadow.position.y = 0.012;
   enemy.add(shadow);
   function preview() {
+    avatar.root.visible = false;
     pose(0, 0);
     camera.fov = 69;
     camera.position.set(center(8) - 0.65, 1.52, center(15) + 0.9);
@@ -479,8 +485,23 @@ export function createWorld(host) {
     render();
   }
   function render() {
-    camera.getWorldDirection(direction.value);
+    if (avatar.root.visible) {
+      avatar.lens.getWorldPosition(lampOrigin.value);
+      avatar.lens.getWorldDirection(direction.value).negate();
+    } else {
+      camera.getWorldPosition(lampOrigin.value);
+      camera.getWorldDirection(direction.value);
+    }
     renderer.render(scene, camera);
+  }
+  const aim = new T.Vector3();
+  function illuminates(x, y, z) {
+    aim.set(x, y, z).sub(lampOrigin.value);
+    return (
+      flash.value > 0 &&
+      aim.lengthSq() < 121 &&
+      aim.normalize().dot(direction.value) > 0.9
+    );
   }
   preview();
   new ResizeObserver(resize).observe(host);
@@ -489,6 +510,8 @@ export function createWorld(host) {
     camera,
     renderer,
     enemy,
+    avatar,
+    illuminates,
     pose,
     notes,
     door,

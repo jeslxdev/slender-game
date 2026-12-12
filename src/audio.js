@@ -1,4 +1,5 @@
 import breathUrl from "./assets/heavy-breathing.mp3";
+import { BREATH_LOOP, breathRate } from "./breathing.js";
 
 export function soundSystem() {
   let ctx,
@@ -9,6 +10,9 @@ export function soundSystem() {
     breath,
     breathGain,
     lastEffort = 0;
+  let playbackClock = 0,
+    playbackAt = 0,
+    playbackRate = 1;
   let noiseBuffer,
     hiss,
     lastThreat = 0;
@@ -90,35 +94,42 @@ export function soundSystem() {
     lastEffort = 0;
   }
 
-  function breathe(effort) {
+  function breathe(effort, clock) {
     if (!ctx || !enabled || !breathBuffer || effort <= 0) {
       stopBreath();
-      return;
+      return clock;
     }
     if (!breath) {
       const source = ctx.createBufferSource(),
         gain = ctx.createGain();
       source.buffer = breathBuffer;
       source.loop = true;
+      source.loopEnd = BREATH_LOOP;
       gain.gain.value = 0;
       source.connect(gain).connect(master);
       source.onended = () => {
         source.disconnect();
         gain.disconnect();
       };
-      source.start();
+      playbackClock = clock % BREATH_LOOP;
+      playbackAt = ctx.currentTime;
+      playbackRate = breathRate(effort);
+      source.playbackRate.value = playbackRate;
+      source.start(playbackAt, playbackClock);
       breath = source;
       breathGain = gain;
     }
     // Avoid scheduling the same automation on every rendered frame.
-    if (Math.abs(lastEffort - effort) < 0.01) return;
+    const now = ctx.currentTime;
+    playbackClock =
+      (playbackClock + (now - playbackAt) * playbackRate) % BREATH_LOOP;
+    playbackAt = now;
+    if (Math.abs(lastEffort - effort) < 0.01) return playbackClock;
     lastEffort = effort;
     breathGain.gain.setTargetAtTime(0.94 * effort, ctx.currentTime, 0.13);
-    breath.playbackRate.setTargetAtTime(
-      0.96 + 0.1 * effort,
-      ctx.currentTime,
-      0.18,
-    );
+    playbackRate = breathRate(effort);
+    breath.playbackRate.setValueAtTime(playbackRate, now);
+    return playbackClock;
   }
   function wake() {
     if (!ctx) {

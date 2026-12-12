@@ -100,7 +100,14 @@ export function createPhysics() {
     to.set(bx, 1.55, bz);
     return !world.raycastAny(from, to, { collisionFilterMask: scenery }, hit);
   }
-  return { world, player, enemy, clearSight };
+  function lampClearance(start, end) {
+    from.set(start.x, start.y, start.z);
+    to.set(end.x, end.y, end.z);
+    if (!world.raycastClosest(from, to, { collisionFilterMask: scenery }, hit))
+      return 1;
+    return Math.max(0, (hit.distance - 0.075) / from.distanceTo(to));
+  }
+  return { world, player, enemy, clearSight, lampClearance };
 }
 
 // Change horizontal velocity by at most a * dt, including when reversing.
