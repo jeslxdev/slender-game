@@ -83,9 +83,27 @@ function dorsalArm(side, tier, material) {
   }
   mesh.bind(new T.Skeleton(bones));
   mesh.position.set(side * 0.13, 1.99 - tier * 0.21, -0.1);
-  // Animated tips extend beyond the rest bounds by a few centimetres.
+  // Keep the moving tips inside the culling volume.
   mesh.boundingSphere = new T.Sphere(new T.Vector3(), 2);
-  return { mesh, bones, side, tier };
+  return {
+    mesh, bones, side,
+    seed: Math.floor(Math.random() * 0x7fffffff),
+    rate: 0.85 + Math.random() * 0.55,
+  };
+}
+
+// Alvos independentes interpolados pelo relógio da partida. A mesma pose
+// pode ser recalculada sem depender do FPS ou de quadros intermediários.
+function target(seed, index) {
+  let n = Math.imul(seed ^ index, 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return ((n ^ (n >>> 16)) >>> 0) / 2147483648 - 1;
+}
+
+function drift(seed, t) {
+  const i = Math.floor(t), f = t - i;
+  const a = target(seed, i);
+  return a + (target(seed, i + 1) - a) * f * f * (3 - 2 * f);
 }
 
 export function createSlender() {
@@ -247,15 +265,19 @@ export function createSlender() {
       knee.rotation.x = Math.max(0, -Math.cos(phase) * side) * 0.55 * weight;
       shoulder.rotation.x = swing * 0.035 * weight;
     }
-    for (const { bones, side, tier } of tendrils) {
+    for (const { bones, side, seed, rate } of tendrils) {
+      const clock = time * rate;
+      const activity = 0.72 + 0.51 * drift(seed + 11, clock * 0.57);
       for (let j = 0; j < bones.length - 1; j++) {
-        const wave =
-          time * (1.18 + tier * 0.15) - j * 0.7 + tier * 1.9 + side * 0.72;
-        const flex = (0.035 + j * 0.009) * (1 + 0.45 * proximity);
+        // O impulso sai das costas e ganha amplitude até a ponta.
+        const u = j / (bones.length - 2);
+        const t = clock - u * 0.68;
+        const curl = drift(seed + 31, t * 2.8);
+        const flex = (0.055 + 0.16 * u * u) * (activity + 0.46 * proximity);
         bones[j].rotation.set(
-          Math.sin(wave) * flex,
-          side * Math.cos(wave * 0.94) * flex,
-          side * (Math.sin(wave) * flex + 0.023 * proximity),
+          flex * drift(seed + 53, t * 1.41),
+          side * flex * (drift(seed + 73, t * 1.16) + 0.35 * u * curl),
+          side * (flex * (drift(seed, t * 1.63) + 0.5 * u * curl) + 0.023 * proximity),
         );
       }
     }
