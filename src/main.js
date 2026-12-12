@@ -5,7 +5,7 @@ import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
 import { createPeers } from "./peers.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
-import { createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
+import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
 const HIGHWAY = MAP.id === "mercado";
 let roadside = null;
 import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
@@ -1023,7 +1023,10 @@ function targeting() {
   if (!s.power)
     targets.push({ x: world.breaker.x, z: world.breaker.z, id: "breaker" });
   if (HIGHWAY && roadside && !s.hunter) {
-    roadside.cars.forEach((c) => !s.errands.searched.has(c.id) && targets.push(c));
+    for (const car of roadside.cars) {
+      if (s.errands.searched.has(car.id)) continue;
+      targets.push(car, { ...car, x: car.x - 1.6 }, { ...car, x: car.x + 1.6 });
+    }
     if (s.errands.gallon === 1) roadside.pumps.forEach((p) => targets.push(p));
     targets.push(roadside.clerk);
   }
@@ -1219,6 +1222,11 @@ function update(dt) {
   else if (!s.coop || net.host) chase(dt);
   else follow();
   if (mode !== "playing") return;
+  if (HIGHWAY) {
+    const ring = s.physics.slideDoors(dt, [...s.remote.values()]);
+    world.syncDoors(s.physics.doors);
+    sound.market(insideMarket(s.x, s.z), ring);
+  }
   physics.step(dt);
   netTick(dt);
   s.x = player.position.x;

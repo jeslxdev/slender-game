@@ -1,8 +1,45 @@
+import { sedan } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
 
 // Ponto na base da parede, do lado do caminho, deslocado d metros.
 const base = (add, x, z, side, d = 1.95) => [add.center(x) + side[0] * d, add.center(z) + side[1] * d];
+
+function highwayCar(add, x, z, body, m) {
+  const { length, width, height } = sedan;
+  const half = length / 2;
+  const box = (w, h, d, dx, y, dz, material) =>
+    add.box(w, h, d, x + dx, y, z + dz, material);
+  box(length, 0.54, width, 0, 0.62, 0, body);
+  box(length - 0.15, 0.13, width - 0.06, 0, 0.93, 0, body);
+  box(1.84, 0.43, 1.6, -0.18, 1.2, 0, m.glass);
+  box(1.87, 0.08, 1.64, -0.18, height - 0.04, 0, body);
+  for (const side of [-1, 1]) {
+    const edge = side * half;
+    // Vidros inclinados, para-choques, grade e placas.
+    add.tilt(0.57, 0.06, 1.61, x - 0.18 + side * 1.08, 1.21, z, m.glass, 0, 0, -side * 0.87);
+    box(0.14, 0.16, width + 0.03, edge, 0.43, 0, m.tire);
+    box(0.05, 0.22, 0.96, edge, 0.72, 0, m.tire);
+    box(0.04, 0.13, 0.43, edge + side * 0.04, 0.67, 0, m.lineWhite);
+    for (const end of [-1, 1]) {
+      box(0.07, 0.18, 0.38, edge, 0.76, end * 0.68, side > 0 ? m.lineWhite : m.pump);
+      box(0.07, 0.17, 0.08, edge, 0.76, end * 0.9, m.bollard);
+      const axle = x + end * 1.43;
+      add.cyl(0.345, 0.26, axle, 0.345, z + side * 0.86, m.tire, Math.PI / 2, 0, 14);
+      add.cyl(0.21, 0.03, axle, 0.345, z + side * 0.995, m.metal, Math.PI / 2, 0, 12);
+      add.cyl(0.09, 0.04, axle, 0.345, z + side * 1.01, m.pole, Math.PI / 2);
+      box(0.17, 0.04, 0.035, end * 0.51 - 0.42, 0.84, side * 0.93, m.metal);
+      box(0.07, 0.47, 0.05, -0.18 + end * 0.89, 1.2, side * 0.8, body);
+    }
+    box(0.09, 0.46, 0.05, -0.24, 1.2, side * 0.8, body);
+    box(0.16, 0.12, 0.26, 0.72, 1.02, side * 0.95, body);
+    box(0.03, 0.09, 0.18, 0.635, 1.02, side * 0.97, m.metal);
+    box(0.016, 0.49, 0.028, -0.24, 0.66, side * 0.92, m.tire);
+    for (const offset of [-1.1, 0.79])
+      box(0.017, 0.49, 0.028, offset, 0.66, side * 0.92, m.tire);
+    box(2.12, 0.055, 0.03, 0, 0.57, side * 0.92, m.tire);
+  }
+}
 
 function car(add, cx, cz, yaw, body, mats, sunk = 0) {
   // Carro abandonado: carroceria, cabine escura e rodas.
@@ -43,10 +80,10 @@ export const THEMES = {
     floorType(x, z) {
       if (z >= 3 && z <= 6) return "road";
       if (z >= 7 && z <= 11 && x >= 7 && x <= 19) return "lot";
-      if (z >= 13 && z <= 18 && x >= 9 && x <= 17) return "vinyl";
+      if (z >= 12 && z <= 19 && x >= 9 && x <= 17) return "vinyl";
       return "floor";
     },
-    indoor: (x, z) => z >= 13 && z <= 18 && x >= 9 && x <= 17,
+    indoor: (x, z) => z >= 12 && z <= 19 && x >= 9 && x <= 17,
     wallBucket: "store",
     surfaces: {
       road(g, w, h, { grain, random }) {
@@ -168,35 +205,64 @@ export const THEMES = {
         [...row].forEach((v, x) => {
           const cx = c(x), cz = c(z);
           if (v === "P") {
+            sign(String(1 + (x - 9) / 3 + (z - 8) * 2).padStart(2, "0"), "#90281d", "#fff1cb", cx, 3.32, cz - 0.2, Math.PI, 0.91, 0.63);
             add.box(3.2, 0.25, 2.4, cx, 0.125, cz, mats.curb);
             add.box(0.35, 5.0, 0.35, cx, 2.6, cz, mats.canopy);
             for (const d of [-0.95, 0.95]) {
               add.box(0.7, 1.7, 0.55, cx + d, 1.1, cz, mats.pump);
               add.box(0.5, 0.35, 0.57, cx + d, 1.55, cz, mats.screen);
               add.box(0.72, 0.2, 0.57, cx + d, 1.95, cz, mats.canopy);
-              add.tilt(0.05, 0.9, 0.05, cx + d + 0.38, 0.85, cz + 0.2, mats.tire, 0.2, 0, 0.15);
+              const px = cx + d;
+              add.box(0.56, 0.13, 0.58, px, 1.16, cz, mats.metal);
+              add.box(0.35, 0.07, 0.59, px, 1.57, cz, mats.prodD);
+              for (const offset of [-0.15, 0, 0.15])
+                add.box(0.085, 0.06, 0.6, px + offset, 1.16, cz, mats.tire);
+              const side = Math.sign(d);
+              const hose = [[0.34, 1.79], [0.55, 1.61], [0.62, 0.66],
+                [0.58, 0.43], [0.43, 0.36], [0.27, 0.51], [0.26, 1.02]]
+                .map(([u, y], i) => [px + u * side, y, cz - Math.min(i * 0.1, 0.34)]);
+              for (let i = 1; i < hose.length; i++)
+                add.limb(hose[i - 1], hose[i], 0.026, 0.026, mats.tire);
+              add.tilt(0.1, 0.26, 0.1, px + side * 0.23, 1.07, cz - 0.35, mats.prodD, 0, 0, side * 0.45);
+              add.box(0.74, 0.1, 0.6, px, 0.38, cz, mats.tire);
             }
             for (const [ex, ez] of [[-1.5, -1.1], [1.5, -1.1], [-1.5, 1.1], [1.5, 1.1]])
               add.cyl(0.11, 0.9, cx + ex, 0.45, cz + ez, mats.bollard, 0, 0, 8);
           } else if (v === "C") {
-            const yaw = Math.PI / 2 + (x * 7 + z * 3) % 5 * 0.15 - 0.3;
-            const body = (x + z) % 2 ? mats.carRed : mats.carBlue;
-            const along = [Math.sin(yaw), Math.cos(yaw)], across = [Math.cos(yaw), -Math.sin(yaw)];
-            add.tilt(1.8, 0.75, 4.2, cx, 0.6, cz, body, 0, yaw, 0);
-            add.tilt(1.6, 0.62, 2.0, cx - along[0] * 0.3, 1.27, cz - along[1] * 0.3, mats.glass, 0, yaw, 0);
-            for (const a of [-1.35, 1.35]) for (const b of [-0.9, 0.9])
-              add.cyl(0.36, 0.26, cx + along[0] * a + across[0] * b, 0.36, cz + along[1] * a + across[1] * b, mats.tire, 0, Math.PI / 2, 8);
-            // Porta aberta.
-            add.tilt(0.06, 0.7, 1.0, cx + across[0] * 1.3, 0.85, cz + across[1] * 1.3, body, 0, yaw + 0.8, 0);
+            highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats);
           } else if (v === "A") {
-            add.box(1.3, 1.9, 3.6, cx, 0.95, cz, mats.shelf);
+            add.box(0.2, 1.92, T, cx, 0.96, cz, mats.shelf);
             const goods = [mats.prodA, mats.prodB, mats.prodC, mats.prodD];
-            for (const y of [0.35, 0.85, 1.35, 1.8])
-              for (const side of [-1, 1])
-                for (let k = 0; k < 6; k++)
-                  if ((x * 13 + z * 7 + k * 5 + y * 10) % 7 > 1)
-                    add.box(0.18, 0.28, 0.42, cx + side * 0.72, y + 0.14, cz - 1.5 + k * 0.6, goods[(k + x + Math.round(y * 3)) % 4]);
+            for (const side of [-1, 1])
+              add.box(0.08, 1.92, 0.08, cx + side * 0.75, 0.96, cz - 1.75, mats.metal);
+            for (let level = 0; level < 4; level++) {
+              const y = 0.18 + level * 0.47;
+              add.box(1.62, 0.065, T, cx, y - 0.033, cz, mats.shelf);
+              for (const side of [-1, 1]) for (let k = 0; k < 10; k++) {
+                const seed = x * 13 + z * 7 + k * 5 + level + side;
+                const px = cx + side * 0.62, pz = cz - 1.56 + k * 0.345;
+                if (k % 3 === 1)
+                  add.box(0.03, 0.05, 0.15, cx + side * 0.815, y - 0.03, pz, mats.lineWhite);
+                if (seed % 7 < 2) continue;
+                const label = goods[(level + x + Math.floor(k / 3)) % 4];
+                if (level === 1 || level === 2) {
+                  const bottle = level === 1;
+                  const h = bottle ? 0.27 : 0.22;
+                  add.cyl(0.09, h, px, y + h / 2, pz, label, 0, 0, 8);
+                  add.cyl(0.094, 0.05, px, y + 0.13, pz, mats.lineWhite, 0, 0, 8);
+                  add.cyl(bottle ? 0.045 : 0.092, bottle ? 0.1 : 0.018, px, y + h, pz, mats.metal);
+                  if (bottle) add.cyl(0.048, 0.04, px, y + 0.34, pz, mats.stripe);
+                } else {
+                  add.box(0.26, 0.34, 0.27, px, y + 0.17, pz, label);
+                  add.box(0.27, 0.1, 0.21, px, y + 0.21, pz, mats.lineWhite);
+                  add.box(0.27, 0.035, 0.27, px, y + 0.06, pz, mats.prodB);
+                }
+              }
+            }
           } else if (v === "K") {
+            add.box(T, 0.05, 1.44, cx, 1.07, cz, mats.metal);
+            add.box(0.54, 0.12, 0.46, cx + 0.6, 1.14, cz - 0.16, mats.tire);
+            add.box(0.38, 0.17, 0.02, cx + 0.6, 1.29, cz - 0.21, mats.prodD);
             add.box(3.6, 1.05, 1.4, cx, 0.525, cz, mats.counter);
             add.box(0.5, 0.35, 0.4, cx + 0.6, 1.25, cz, mats.screen);
           }

@@ -152,8 +152,32 @@ export function soundSystem() {
     if (enabled) void loadBreath();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
   }
+  let fridge, indoors = false;
+  function market(inside, ring) {
+    if (!ctx || !enabled) return;
+    if (ring) {
+      tone(988, 0.58, 0.13);
+      tone(1480, 0.34, 0.045);
+    }
+    if (inside === indoors) return;
+    indoors = inside;
+    if (!fridge) {
+      fridge = ctx.createGain();
+      fridge.gain.value = 0;
+      fridge.connect(master);
+      for (const hz of [119.6, 120.2, 239.9]) {
+        const motor = ctx.createOscillator();
+        motor.frequency.value = hz;
+        motor.type = "triangle";
+        motor.connect(fridge);
+        motor.start();
+      }
+    }
+    fridge.gain.setTargetAtTime(inside ? 0.038 : 0, ctx.currentTime, 0.35);
+  }
   function level(active) {
     if (!active) {
+      market(false, false);
       stopBreath();
       stopHiss();
     }
@@ -177,6 +201,7 @@ export function soundSystem() {
     o.stop(ctx.currentTime + duration);
   }
   return {
+    market,
     wake,
     level,
     tone,

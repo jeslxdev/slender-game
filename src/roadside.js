@@ -1,21 +1,8 @@
 // Rodovia 47: tarefas secundárias e o atendente do mercado que vende itens.
 // A viatura está sem gasolina: é preciso juntar dinheiro nos carros largados,
 // comprar um galão com o atendente, enchê-lo na bomba e abastecer a viatura.
-import { PLAN, TILE, center, free } from "./level.js";
+import { PLAN, TILE, center } from "./level.js";
 
-const steps = [
-  [0, -1],
-  [0, 1],
-  [-1, 0],
-  [1, 0],
-];
-// Ponto de interação na borda de um bloco sólido, do lado do caminho.
-function edge(x, z) {
-  for (const [dx, dz] of steps)
-    if (free(x + dx, z + dz))
-      return { x: center(x) + dx * (TILE / 2 + 0.15), z: center(z) + dz * (TILE / 2 + 0.15) };
-  return { x: center(x), z: center(z) };
-}
 function tiles(ch) {
   const out = [];
   PLAN.forEach((row, z) => [...row].forEach((v, x) => v === ch && out.push([x, z])));
@@ -44,10 +31,14 @@ const THANKS = [
 ];
 
 export function createRoadside() {
-  const cars = tiles("C").map(([x, z], i) => ({ ...edge(x, z), id: "car-" + i, cash: [14, 18, 22][i % 3] }));
-  const pumps = tiles("P").map(([x, z], i) => ({ ...edge(x, z), id: "pump-" + i }));
+  const cars = tiles("C").map(([x, z], i) => ({ x: center(x), z: center(z), id: "car-" + i, cash: [14, 18, 22][i % 3] }));
+  const pumps = tiles("P").flatMap(([x, z], i) =>
+    [-1, 1].flatMap(side => [-1, 1].map(face => ({
+      x: center(x) + side * 0.95, z: center(z) + face * 0.38, id: "pump-" + i,
+    }))),
+  );
   const [kx, kz] = tiles("K")[0] || [0, 0];
-  const clerk = { ...edge(kx, kz), id: "clerk" };
+  const clerk = { x: center(kx) + 0.6, z: center(kz), id: "clerk" };
   return { cars, pumps, clerk };
 }
 
@@ -68,3 +59,13 @@ export function errandList(e, pages) {
 
 export const greet = () => GREET[Math.floor(Math.random() * GREET.length)];
 export const thanks = () => THANKS[Math.floor(Math.random() * THANKS.length)];
+
+// A entrada principal e a saída de serviço usam o mesmo trilho duplo.
+export const entrances = [
+  { x: center(13), z: 12 * TILE },
+  { x: center(16), z: 20 * TILE },
+];
+export const panelWidth = TILE / 4;
+export const sedan = { length: 4.58, width: 1.84, height: 1.48 };
+export const insideMarket = (x, z) =>
+  x > 9 * TILE && x < 18 * TILE && z > entrances[0].z && z < entrances[1].z;

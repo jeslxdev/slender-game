@@ -1,3 +1,5 @@
+import { MAP } from "./maps.js";
+import { entrances, panelWidth, sedan } from "./roadside.js";
 import {
   Body,
   Box,
@@ -55,7 +57,7 @@ export function createPhysics() {
   const floor = obstacle(new Plane(), 0, 0, 0);
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   for (const [z, row] of PLAN.entries()) {
-    for (const run of row.matchAll(/#+/g)) {
+    for (const run of row.matchAll(/[#B]+/g)) {
       const width = run[0].length * TILE;
       obstacle(
         new Box(new Vec3(width / 2, HEIGHT / 2, TILE / 2)),
@@ -63,6 +65,36 @@ export function createPhysics() {
         HEIGHT / 2,
         center(z),
       );
+    }
+  }
+  const doors = [];
+  if (MAP.id === "mercado") {
+    function block(x, z, width, depth, height) {
+      return obstacle(new Box(new Vec3(width / 2, height / 2, depth / 2)), x, height / 2, z);
+    }
+    PLAN.forEach((row, z) => [...row].forEach((tile, x) => {
+      const a = center(x), b = center(z);
+      if (tile === "C") {
+        block(a, b, sedan.length, sedan.width, 0.95);
+        block(a - 0.18, b, 2.48, 1.65, sedan.height);
+      }
+      if (tile === "A") block(a, b, 1.62, TILE, 1.95);
+      if (tile === "K") block(a, b, TILE, 1.42, 1.08);
+      if (tile === "P") {
+        block(a, b, 3.24, 2.44, 0.27);
+        block(a, b, 0.36, 0.36, 5);
+        for (const side of [-1, 1]) {
+          block(a + side * 0.95, b, 0.82, 0.62, 2.05);
+          for (const end of [-1, 1]) block(a + side * 1.5, b + end * 1.1, 0.23, 0.23, 0.9);
+        }
+      }
+    }));
+    for (const { x, z } of entrances) {
+      const panels = [-1, 1].map(side => {
+        block(x + side * panelWidth * 1.5, z, panelWidth, 0.08, HEIGHT);
+        return block(x + side * panelWidth / 2, z + 0.1, panelWidth, 0.08, 2.62);
+      });
+      doors.push({ x, z, panels, open: 0, hold: 0 });
     }
   }
   for (const p of boards) {
@@ -108,7 +140,26 @@ export function createPhysics() {
       return 1;
     return Math.max(0, (hit.distance - 0.075) / from.distanceTo(to));
   }
-  return { world, player, enemy, clearSight, lampClearance };
+  function slideDoors(dt, remote = []) {
+    let chime = false;
+    for (const d of doors) {
+      const near = p => Math.abs(p.x - d.x) < 1.68 && Math.abs(p.z - d.z) < 2.45;
+      const local = near(player.position);
+      const trigger = local || near(enemy.position) || remote.some(p => p.alive !== false && near(p));
+      if (local && d.open === 0) chime = true;
+      d.hold = trigger ? 1.1 : Math.max(0, d.hold - dt);
+      const next = Math.max(0, Math.min(1, d.open + dt * (d.hold ? 2.8 : -1.45)));
+      if (next === d.open) continue;
+      d.open = next;
+      d.panels.forEach((body, i) => {
+        body.position.x = d.x + (i ? 1 : -1) * panelWidth * (0.5 + next);
+        body.aabbNeedsUpdate = true;
+      });
+      world.broadphase.dirty = true;
+    }
+    return chime;
+  }
+  return { doors, slideDoors, world, player, enemy, clearSight, lampClearance };
 }
 
 // Change horizontal velocity by at most a * dt, including when reversing.

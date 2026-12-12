@@ -1,3 +1,4 @@
+import { insideMarket, entrances, panelWidth } from "./roadside.js";
 import { createSlender } from "./slender.js";
 import { createPlayer } from "./player.js";
 import * as T from "three";
@@ -645,8 +646,42 @@ export function createWorld(host) {
   );
   // Atendente do mercado: magro, pálido, boné, atrás do balcão. A cabeça
   // acompanha o jogador com atraso e às vezes vira de uma vez.
+  const sliding = [];
+  function syncDoors(doors) {
+    doors.forEach((d, i) => d.panels.forEach((body, j) => {
+      sliding[i * 2 + j].position.x = body.position.x;
+    }));
+  }
   let clerk = null;
   if (MAP.id === "mercado") {
+    const glass = new T.MeshPhongMaterial({
+      color: 0x80b3b6, transparent: true, opacity: 0.29, depthWrite: false, shininess: 90,
+    });
+    for (const { x, z } of entrances) {
+      const frame = new T.Group();
+      frame.position.set(x, 0, z);
+      scene.add(frame);
+      function piece(parent, w, h, depth, dx, y, material) {
+        const mesh = new T.Mesh(new T.BoxGeometry(w, h, depth), material);
+        mesh.position.set(dx, y, 0);
+        parent.add(mesh);
+      }
+      piece(frame, TILE, HEIGHT - 2.62, 0.31, 0, (HEIGHT + 2.62) / 2, props.counter);
+      piece(frame, TILE, 0.09, 0.34, 0, 2.64, props.metal);
+      piece(frame, 0.21, 0.07, 0.37, 0, 2.74, props.screen);
+      for (const moving of [true, false]) for (const sign of [-1, 1]) {
+        const panel = new T.Group();
+        panel.position.set(x + sign * panelWidth * (moving ? 0.5 : 1.5), 0, z + (moving ? 0.1 : 0));
+        scene.add(panel);
+        if (moving) sliding.push(panel);
+        piece(panel, panelWidth, 2.6, 0.018, 0, 1.3, glass);
+        for (const edge of [-1, 1])
+          piece(panel, 0.04, 2.6, 0.07, edge * (panelWidth / 2 - 0.02), 1.3, props.metal);
+        piece(panel, panelWidth, 0.15, 0.07, 0, 0.075, props.metal);
+        piece(panel, panelWidth, 0.095, 0.03, 0, 1.23, props.stripe);
+        piece(panel, panelWidth, 0.027, 0.03, 0, 1.31, props.lineWhite);
+      }
+    }
     const k = PLAN.findIndex((row) => row.includes("K"));
     if (k >= 0) {
       const kx = PLAN[k].indexOf("K");
@@ -724,7 +759,7 @@ export function createWorld(host) {
         ? createLeaves(scene, {
             kind: "trash",
             count: 90,
-            free,
+            free: (x, z) => free(x, z) && !insideMarket(center(x), center(z)),
             tile: TILE,
             canvasTexture,
             palette: [0xd8d0b8, 0xb9b098, 0x9a8f78],
@@ -1069,6 +1104,12 @@ export function createWorld(host) {
       if (x > half) x -= spread;
       if (x < -half) x += spread;
       if (z > half) z -= spread;
+      if (air === AIR.market) {
+        const wx = x + camera.position.x, wz = z + camera.position.z;
+        if (insideMarket(wx, wz) && y < HEIGHT) y += HEIGHT;
+        if (wx > 7 * TILE && wx < 20 * TILE && wz > 8 * TILE && wz < 12 * TILE && y < 5.5)
+          y = 5.5 + (i % 10) * 0.05;
+      }
       pos.setXYZ(i, x, y, z);
     }
     pos.needsUpdate = true;
@@ -1179,6 +1220,7 @@ export function createWorld(host) {
     exitSign,
     flash,
     preview,
+    syncDoors,
     renderTape: createTapePass(renderer, render),
     resize,
   };
