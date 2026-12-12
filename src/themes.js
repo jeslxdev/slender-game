@@ -13,6 +13,7 @@ function highwayCar(add, x, z, body, m, wagon) {
     add.box(w, h, d, x + dx, y, z + dz, material);
   const roofX = wagon ? -0.56 : -0.18, roofW = wagon ? 2.66 : 1.87;
   const cabinX = wagon ? -0.43 : -0.18;
+  add.card(5.15,2.48,x,.016,z,m.shade,-Math.PI/2);
   box(length - 0.3, 0.17, width - 0.24, 0, 0.31, 0, m.tire);
   add.taper(x, 0.59, z, length - 0.12, 0.48, width - 0.08, length, width, 0, body);
   add.taper(x, 0.9, z, length, 0.14, width, length - 0.26, width - 0.13, -0.025, body);
@@ -22,6 +23,19 @@ function highwayCar(add, x, z, body, m, wagon) {
     box(0.025, 0.012, 0.88, half + 0.03, 0.65 + i * 0.047, 0, m.metal);
   for (const side of [-1, 1]) {
     const edge = side * half;
+    // Frisos, vinco do capô, lanternas e molduras dos para-lamas.
+    box(1.06, .011, .018, 1.62, .974, side*.69, m.pole);
+    box(4.23, .067, .045, 0, .38, side*.888, m.tire);
+    box(.14, .105, .016, -1.85, .751, side*.921, m.pole);
+    box(.118, .085, .018, -1.85, .751, side*.923, body);
+    if (wagon) box(.065,.46,.035,-1.12,1.193,side*.8,m.tire);
+    for(const dx of [-1.43,1.43]) {
+      for(let k=0;k<7;k++) {
+        const a = (k+.5)*Math.PI/7;
+        add.tilt(.18,.046,.089,x+dx+.38*Math.cos(a),.345+.38*Math.sin(a),z+side*.93,
+          m.tire,0,0,a-Math.PI/2);
+      }
+    }
     // Vidros inclinados, para-choques, grade e placas.
     const endX = cabinX + side * (wagon ? 1.59 : 1.34);
     for (const face of [-1,1])
@@ -37,7 +51,10 @@ function highwayCar(add, x, z, body, m, wagon) {
     box(0.05, 0.22, 0.96, edge, 0.72, 0, m.tire);
     box(0.04, 0.13, 0.43, edge + side * 0.04, 0.67, 0, m.lineWhite);
     for (const end of [-1, 1]) {
-      box(0.07, 0.18, 0.38, edge, 0.76, end * 0.68, side > 0 ? m.lineWhite : m.pump);
+      box(.078,.223,.418,edge,.737,end*.681,m.tire);
+      box(.088,.163,.355,edge,.746,end*.681,side > 0 ? m.headlamp : m.tail);
+      box(.093,.14,.018,edge,.746,end*.702,m.pole);
+      box(.078,.069,.223,edge,.512,end*.625,side > 0 ? m.metal : m.tail);
       box(0.07, 0.17, 0.08, edge, 0.76, end * 0.9, m.bollard);
       const axle = x + end * 1.43;
       add.cyl(0.345, 0.26, axle, 0.345, z + side * 0.86, m.tire, Math.PI / 2, 0, 14);
@@ -58,15 +75,20 @@ function highwayCar(add, x, z, body, m, wagon) {
   }
 }
 
-function car(add, cx, cz, yaw, body, mats, sunk = 0) {
-  // Carro abandonado: carroceria, cabine escura e rodas.
-  const along = [Math.sin(yaw), Math.cos(yaw)],
-    across = [Math.cos(yaw), -Math.sin(yaw)];
-  add.tilt(1.7, 0.7, 3.6, cx, 0.55 - sunk, cz, body, 0, yaw, 0);
-  add.tilt(1.5, 0.6, 1.8, cx - along[0] * 0.2, 1.15 - sunk, cz - along[1] * 0.2, mats.glass, 0, yaw, 0);
-  for (const a of [-1.2, 1.2])
-    for (const b of [-0.86, 0.86])
-      add.cyl(0.34, 0.24, cx + along[0] * a + across[0] * b, 0.34 - sunk, cz + along[1] * a + across[1] * b, mats.tire, 0, Math.PI / 2, 8);
+export function parkedCar(add, x, z, column, m, snow) {
+  const wagon = column % 2 === 0;
+  const body = [m.pearl, m.carRed, m.carBlue, m.drum, m.metal][(column + Math.floor(z)) % 5];
+  highwayCar(add, x, z, body, m, wagon);
+  if (snow) {
+    add.taper(x + (wagon ? -.56 : -.18),1.56,z,wagon ? 2.79 : 2, .18,1.61,wagon ? 2.38 : 1.63,1.32,.05,m.snowCap);
+    add.taper(x+1.65,1.03,z,1.12,.14,1.74,.91,1.56,-.05,m.snowCap);
+    for (const side of [-1,1]) {
+      for (let i=-2;i<=2;i++) add.blob(.55+.15*Math.cos(i+z),x+i*.85,.06,z+side*.83,m.snowCap,1.45);
+      for (const k of [-1,1]) add.cone(.043,.27,x+k*.74,1.33,z+side*.757,m.ice,5);
+    }
+  } else {
+    for (const side of [-1,1]) add.box(5,.009,.09,x,.012,z+side*1.58,m.lineWhite);
+  }
 }
 
 function deadTree(add, cx, cz, random, mats, tall) {
@@ -222,7 +244,7 @@ export const THEMES = {
       drawLandmarks(add, mats, sign);
       // A saída fica junto à grade dianteira da viatura.
       const patrol = T - sedan.length / 2 - 0.08;
-      highwayCar(add, patrol, c(4), mats.lineWhite, mats, false);
+      highwayCar(add, patrol, c(4), mats.pearl, mats, false);
       add.box(0.34, 0.07, 1.3, patrol, 1.52, c(4), mats.tire);
       for (const side of [-1, 1]) {
         add.box(0.31, 0.14, 0.55, patrol, 1.62, c(4) + side * 0.34, side > 0 ? mats.pump : mats.prodC);
@@ -257,7 +279,7 @@ export const THEMES = {
               add.box(0.72, 0.2, 0.57, cx + d, 1.95, cz, mats.canopy);
               const px = cx + d;
               add.box(0.56, 0.13, 0.58, px, 1.16, cz, mats.metal);
-              add.box(0.35, 0.07, 0.59, px, 1.57, cz, mats.prodD);
+              add.box(0.43, 0.21, 0.59, px, 1.57, cz, mats.dial);
               for (const offset of [-0.15, 0, 0.15])
                 add.box(0.085, 0.06, 0.6, px + offset, 1.16, cz, mats.tire);
               const side = Math.sign(d);
@@ -298,6 +320,8 @@ export const THEMES = {
                 } else {
                   add.box(0.26, 0.34, 0.27, px, y + 0.17, pz, label);
                   add.box(0.27, 0.1, 0.21, px, y + 0.21, pz, mats.lineWhite);
+                  add.box(.275,.032,.155,px,y+.221,pz,mats.screen);
+                  add.box(.275,.016,.113,px,y+.184,pz,label);
                   add.box(0.27, 0.035, 0.27, px, y + 0.06, pz, mats.prodB);
                 }
               }
@@ -384,14 +408,34 @@ export const THEMES = {
         add.tilt(0.06, 1.7, 0.06, bx, 0.85, bz, mats.deadwood, 0, yaw, 0.55);
         add.tilt(0.06, 1.7, 0.06, bx, 0.85, bz, mats.deadwood, 0, yaw, -0.55);
         add.tilt(0.06, 1.2, 0.06, bx, 0.6, bz, mats.deadwood, 0, yaw, 0);
+        for (let j=0;j<5;j++) add.cyl(.091,.018,bx,.80+j*.025,bz,mats.crate,0,0,8);
       } else if (detail < 0.45) {
-        add.cyl(0.32, 0.45, bx, 0.22, bz, mats.stump, 0, 0, 7);
+        add.cyl(.32,.45,bx,.22,bz,mats.stump,0,0,8);
+        for (let i=0;i<5;i++) {
+          const a = i*1.26;
+          add.limb([bx,.25,bz],[bx+.62*Math.cos(a),.015,bz+.62*Math.sin(a)],.13,.03,mats.bark);
+          add.cyl(.28-.05*i,.013,bx,.45+i*.004,bz,i%2?mats.crate:mats.fence,0,0,9);
+        }
       } else if (detail < 0.6) {
-        add.cyl(0.22, 2.6, bx, 0.22, bz, mats.deadwood, Math.PI / 2, 0, 6);
+        const end = d => [bx+side[1]*d,.22,bz-side[0]*d];
+        add.limb(end(-1.3),end(1.3),.22,.19,mats.deadwood);
+        for(const d of [-1,1]) add.limb(end(d*1.3),end(d*1.32),.16,.16,mats.crate);
       } else if (detail < 0.68) {
-        // Barraca de acampamento abandonada.
-        add.tilt(1.4, 0.06, 1.6, bx - side[1] * 0.3, 0.55, bz - side[0] * 0.3, mats.tent, 0, 0, 0.75);
-        add.tilt(1.4, 0.06, 1.6, bx + side[1] * 0.3, 0.55, bz + side[0] * 0.3, mats.tent, 0, 0, -0.75);
+        // A entrada acompanha a direção da trilha.
+        const yaw=Math.atan2(side[0],side[1]);
+        const point=(u,y,v)=>[bx+side[1]*u+side[0]*v,y,bz-side[0]*u+side[1]*v];
+        for (const d of [-1,1]) {
+          add.tilt(1.43,.047,1.75,...point(d*.43,.57,-.66),mats.tent,0,yaw,-d*.92);
+          add.limb(point(0,1.15,.24),point(d*.86,.02,.24),.024,.024,mats.fence);
+          add.limb(point(0,1.15,.24),point(d*1.22,.02,.47),.009,.009,mats.paper);
+        }
+        const apex = point(0,1.14,.21);
+        add.triangle(point(-.83,.04,.21),point(-.42,.04,.21),apex,mats.tent);
+        add.triangle(point(-.42,.04,.21),point(.42,.04,.21),apex,mats.tire);
+        add.triangle(point(.42,.04,.21),point(.83,.04,.21),apex,mats.tent);
+        add.tilt(1.67,.06,1.72,...point(0,.04,-.65),mats.tire,0,yaw,0);
+        add.tilt(.54,.12,1.35,...point(.16,.118,-.12),mats.drum,0,yaw,0);
+        add.limb(point(-.15,.23,.41),point(.47,.23,.41),.12,.12,mats.crate);
       } else if (detail < 0.8) {
         add.tilt(0.8, 0.5, 0.7, bx, 0.25, bz, mats.rock, 0, random() * 3, 0.1);
       }
@@ -441,21 +485,24 @@ export const THEMES = {
       } else if (roll < 0.7) {
         deadTree(add, cx, cz, random, { deadwood: mats.ice }, tall * 0.8);
       } else if (roll < 0.85) {
-        add.box(1.4, 0.9, 1.1, cx + 0.5, 3.4, cz, mats.rock);
+        add.blob(1.25,cx,.43,cz,mats.rock);
+        add.blob(1.23,cx,.9,cz,mats.snowCap,1.7);
       }
       if (!side) return;
       const [bx, bz] = base(add, x, z, side, 1.5),
         detail = random(),
         yaw = Math.atan2(side[1], -side[0]);
       if (detail < 0.12) {
-        // Carro soterrado pela neve.
-        car(add, bx, bz, yaw, random() < 0.5 ? mats.carRed : mats.carBlue, mats, 0.35);
-        add.tilt(1.9, 0.3, 3.8, bx, 0.75, bz, mats.snowCap, 0, yaw, 0);
+        add.blob(.81,bx,.17,bz,mats.snowCap,1.25);
+        add.blob(.52,bx+side[1]*.64,.1,bz+side[0]*.64,mats.ice,1.2);
       } else if (detail < 0.4) {
         // Cerca quebrada.
         for (let k = -1; k <= 1; k++)
           add.tilt(0.1, 1.1, 0.1, bx + side[1] * k * 0.9, 0.5, bz + side[0] * k * 0.9, mats.fence, (random() - 0.5) * 0.4, 0, (random() - 0.5) * 0.4);
-        add.tilt(2.0, 0.08, 0.06, bx, 0.8, bz, mats.fence, 0, Math.atan2(side[0], side[1]) + Math.PI / 2, 0.15);
+        for (const y of [.42,.83]) {
+          add.tilt(2.1,.11,.08,bx,y,bz,mats.fence,0,Math.atan2(side[0],side[1]),.12);
+          add.tilt(2.08,.047,.095,bx,y+.071,bz,mats.snowCap,0,Math.atan2(side[0],side[1]),.12);
+        }
       } else if (detail < 0.5) {
         // Placa de estrada entortada pelo vento.
         add.tilt(0.08, 1.8, 0.08, bx, 0.9, bz, mats.pole, 0.2, 0, 0.1);
@@ -507,8 +554,7 @@ export const THEMES = {
         g.fillStyle = a;
         g.fillRect(x - r, y - r, r * 2, r * 2);
       }
-      g.fillStyle = "#d8d3b877";
-      g.fillRect(0, 0, 6, h);
+
     },
     ceiling(g, w, h, { grain }) {
       grain(g, w, h, [96, 95, 90], 20);
@@ -521,17 +567,45 @@ export const THEMES = {
         roll = random();
       if (roll < 0.3) {
         // Cones e tambores esquecidos perto dos pilares.
-        add.cone(0.2, 0.6, bx, 0.3, bz, mats.cone);
-        add.cone(0.2, 0.6, bx + side[1] * 0.5, 0.3, bz + side[0] * 0.5, mats.cone);
+        for (const d of [0,.53]) {
+          const px=bx+side[1]*d,pz=bz+side[0]*d;
+          add.box(.445,.045,.445,px,.023,pz,mats.tire);
+          add.cone(.2,.61,px,.34,pz,mats.cone,9);
+          for (const h of [.24,.41]) add.cyl((.69-h)*.33,.066,px,h,pz,mats.lineWhite,0,0,9);
+        }
       } else if (roll < 0.5) {
-        add.cyl(0.32, 0.95, bx, 0.475, bz, mats.drum, 0, 0, 8);
+        add.cyl(.32,.95,bx,.475,bz,mats.drum,0,0,12);
+        for (const h of [.03,.31,.64,.94]) add.cyl(.334,.037,bx,h,bz,mats.rust,0,0,12);
+        add.cyl(.052,.025,bx+.18,.96,bz,mats.tire);
+        add.cyl(.322,.13,bx,.5,bz,mats.bollard,0,0,12);
       } else if (roll < 0.62) {
         // Porta de carro arrancada encostada no pilar.
-        add.tilt(1.0, 1.0, 0.08, bx, 0.55, bz, mats.carRed, -0.25, Math.atan2(side[0], side[1]), 0);
+        const yaw = Math.atan2(side[0],side[1]);
+        add.tilt(1.1,.63,.105,bx,.345,bz,mats.carRed,-.25,yaw,0);
+        add.tilt(1.04,.44,.065,bx-side[0]*.137,.861,bz-side[1]*.137,mats.tire,-.25,yaw,0);
+        add.tilt(.945,.375,.07,bx-side[0]*.137,.861,bz-side[1]*.137,mats.glass,-.25,yaw,0);
+        add.tilt(.22,.04,.13,bx,.56,bz,mats.metal,0,yaw,0);
       } else if (roll < 0.75) {
         // Caixas de mudança largadas e papéis.
         add.box(0.5, 0.4, 0.5, bx, 0.2, bz, mats.crate);
         add.tilt(0.4, 0.02, 0.3, bx + 0.4, 0.01, bz + 0.3, mats.paper, 0, 0.7, 0);
+      }
+    },
+    special(add, plan, m, height, sign) {
+      // Linhas de serviço com abraçadeiras sob a laje e orientação por setor.
+      for(const [i,z] of [3,9,15,21].entries()) {
+        const cz = add.center(z), mid=add.center(13);
+        for(const side of [-1,1]) {
+          const dz=cz+side*.19;
+          add.cyl(.083,90,mid,height-.19,dz,side<0?m.rust:m.pole,0,Math.PI/2,8);
+          for(let x=2;x<26;x+=3) add.cyl(.105,.08,add.center(x),height-.19,dz,m.metal,0,Math.PI/2,8);
+        }
+        for(const x of [6,18]) {
+          const cx=add.center(x);
+          for(const side of [-1,1]) add.box(.033,.53,.033,cx+side*.91,height-.27,cz,m.metal);
+          add.box(2.17,.42,.065,cx,height-.66,cz,m.pole);
+          for(const side of [-1,1]) sign("B3  /  " + "ABCD"[i] + "   " + (x===6?"→":"←"),"#26312e","#e3d6af",cx,height-.66,cz+side*.036,side===1?0:Math.PI,2.14,.39);
+        }
       }
     },
     lamp: (x, z, circuit) => circuit % 4 === 0,
@@ -543,24 +617,55 @@ export const THEMES = {
 };
 
 // Nível 0: mobília de escritório abandonada encostada nas paredes.
-export function officeProp(add, x, z, random, mats, side, height) {
+export function officeProp(add, x, z, roll, mats, side, height) {
   const bx = add.center(x) + side[0] * 2.1,
     bz = add.center(z) + side[1] * 2.1,
-    yaw = Math.atan2(side[0], side[1]),
-    roll = random();
+    yaw = Math.atan2(side[0], side[1]);
+  const piece = (w,h,d,u,y,v,m,rz=0) =>
+    add.tilt(w,h,d,bx+side[1]*u+side[0]*v,y,bz-side[0]*u+side[1]*v,m,0,yaw,rz);
   if (roll < 0.18) {
     // Cadeira de escritório tombada.
     add.tilt(0.5, 0.08, 0.5, bx, 0.25, bz, mats.chair, 1.3, yaw, 0);
     add.tilt(0.46, 0.5, 0.07, bx, 0.3, bz + side[1] * 0.1, mats.chair, 0.2, yaw, 1.4);
     add.cyl(0.04, 0.45, bx + 0.2, 0.2, bz, mats.metal, 0, 1.4);
   } else if (roll < 0.34) {
-    // Arquivo de aço com uma gaveta aberta.
-    add.tilt(0.5, 1.3, 0.6, bx, 0.65, bz, mats.cabinet, 0, yaw, 0);
-    add.tilt(0.44, 0.26, 0.5, bx + side[0] * 0.3, 0.9, bz + side[1] * 0.3, mats.cabinet, 0, yaw, 0);
-    add.tilt(0.4, 0.06, 0.4, bx + side[0] * 0.3, 1.03, bz + side[1] * 0.3, mats.paperPile, 0, yaw, 0);
+    // Quatro gavetas, uma aberta com pastas suspensas.
+    piece(.63,1.45,.55,0,.725,0,mats.cabinet);
+    piece(.65,.045,.61,0,1.47,.015,mats.metal);
+    piece(.585,1.36,.023,0,.735,.28,mats.void);
+    for (let i=0;i<4;i++) {
+      const y=.23+i*.338, front=i===2?.575:.304;
+      if(i===2) {
+        piece(.55,.026,.3,0,y-.14,.43,mats.metal);
+        for(const u of [-.267,.267]) piece(.022,.22,.29,u,y-.04,.43,mats.cabinet);
+        for(let k=0;k<7;k++) {
+          const v=.308+k*.038;
+          piece(.49,.274,.026,0,y,v,k%2?mats.carton:mats.paperPile);
+          piece(.12,.045,.016,(k%3-1)*.15,y+.15,v,mats.paperPile);
+        }
+      }
+      piece(.562,.312,.035,0,y,front,mats.cabinet);
+      piece(.205,.072,.012,0,y+.068,front+.022,mats.metal);
+      piece(.17,.044,.014,0,y+.068,front+.025,mats.paperPile);
+      piece(.126,.009,.01,0,y+.068,front+.032,mats.chair);
+      for (const u of [-.097,.097]) piece(.022,.025,.06,u,y-.046,front+.04,mats.chair);
+      piece(.216,.029,.025,0,y-.046,front+.073,mats.metal);
+    }
   } else if (roll < 0.44) {
-    // Arquivo tombado no chão.
-    add.tilt(0.5, 0.6, 1.3, bx + side[0] * 0.2, 0.3, bz + side[1] * 0.2, mats.cabinet, 0, yaw + 0.3, 0);
+    // Armário duplo de vestiário, grelhas e etiquetas desencontradas.
+    piece(1.03,1.91,.54,0,.98,0,mats.chair);
+    piece(1.08,.052,.61,0,1.96,.015,mats.cabinet);
+    for (const dir of [-1,1]) {
+      const u=dir*.254;
+      piece(.49,1.84,.04,u,1,.274,mats.cabinet);
+      for (const y of [.24,1.63]) for(let i=0;i<5;i++)
+        piece(.3,.017,.018,u,y+i*.042,.3,mats.chair);
+      piece(.155,.078,.022,u,1.45+dir*.03,.3,mats.paperPile);
+      piece(.102,.014,.024,u,1.45+dir*.03,.302,mats.chair);
+      piece(.077,.25,.035,dir*.109,.99,.31,mats.chair);
+      piece(.028,.174,.068,dir*.109,.99,.346,mats.metal);
+      for (const y of [.28,1.04,1.72]) piece(.04,.092,.045,dir*.484,y,.3,mats.metal);
+    }
   } else if (roll < 0.54) {
     // Placa amarela de piso molhado.
     add.tilt(0.32, 0.6, 0.03, bx + side[0] * 0.4, 0.3, bz + side[1] * 0.4, mats.warning, 0.3, yaw, 0);
@@ -572,7 +677,14 @@ export function officeProp(add, x, z, random, mats, side, height) {
   } else if (roll < 0.72) {
     // Bebedouro.
     add.tilt(0.4, 0.9, 0.35, bx, 0.45, bz, mats.metal, 0, yaw, 0);
-    add.cyl(0.14, 0.4, bx, 1.1, bz, mats.waterJug, 0, 0, 8);
+    add.cyl(.153,.37,bx,1.125,bz,mats.waterJug,0,0,10);
+    for(const h of [.97,1.05,1.22,1.29]) add.cyl(.164,.025,bx,h,bz,mats.waterJug,0,0,10);
+    piece(.32,.32,.014,0,.62,.18,mats.chair);
+    piece(.33,.039,.163,0,.466,.24,mats.tile);
+    for(const u of [-.078,.078]) {
+      piece(.043,.051,.124,u,.734,.224,mats.tile);
+      piece(.047,.025,.051,u,.766,.261,u<0?mats.carton:mats.waterJug);
+    }
   } else if (roll < 0.8) {
     // Caixas de papelão e papéis.
     add.tilt(0.55, 0.42, 0.45, bx, 0.21, bz, mats.carton, 0, yaw + 0.2, 0);

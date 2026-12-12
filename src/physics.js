@@ -13,7 +13,7 @@ import {
   World,
 } from "cannon-es";
 import {
-  PLAN,
+  PLAN, furniture,
   TILE,
   HEIGHT,
   PAGES,
@@ -69,10 +69,23 @@ export function createPhysics() {
     }
   }
   const doors = [];
+  function block(x, z, width, depth, height) {
+    return obstacle(new Box(new Vec3(width / 2, height / 2, depth / 2)), x, height / 2, z);
+  }
+  for (const {x,z,side:[dx,dz],roll} of furniture) {
+    if (roll < .18 || roll >= .44) continue;
+    const drawer = roll < .34;
+    const width = drawer ? .63 : 1.03, depth = drawer ? .94 : .62;
+    const offset = TILE/2 + depth/2;
+    block(center(x)+dx*offset, center(z)+dz*offset, dx ? depth : width, dx ? width : depth, drawer ? 1.49 : 1.98);
+  }
+  PLAN.forEach((row,z) => [...row].forEach((tile,x) => {
+    if (tile !== "C") return;
+    const wagon = x % 2 === 0;
+    block(center(x), center(z), sedan.length, sedan.width, 0.95);
+    block(center(x) - (wagon ? 0.43 : 0.18), center(z), wagon ? 3.18 : 2.68, 1.65, sedan.height);
+  }));
   if (MAP.id === "mercado") {
-    function block(x, z, width, depth, height) {
-      return obstacle(new Box(new Vec3(width / 2, height / 2, depth / 2)), x, height / 2, z);
-    }
     // Agrupa troncos próximos para evitar pares entre centenas de corpos estáticos.
     const groves = new Map();
     for (const { x, z } of woodland(PLAN, center)) {
@@ -85,11 +98,6 @@ export function createPhysics() {
       block(center(x), center(z), width, depth, height);
     PLAN.forEach((row, z) => [...row].forEach((tile, x) => {
       const a = center(x), b = center(z);
-      if (tile === "C") {
-        block(a, b, sedan.length, sedan.width, 0.95);
-        const wagon = x % 2 === 0;
-        block(a - (wagon ? 0.43 : 0.18), b, wagon ? 3.18 : 2.68, 1.65, sedan.height);
-      }
       if (tile === "A") block(a, b, 1.62, TILE, 1.95);
       if (tile === "K") block(a, b, TILE, 1.42, 1.08);
       if (tile === "P") {

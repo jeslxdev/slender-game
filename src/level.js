@@ -1,4 +1,4 @@
-import { MAP } from "./maps.js";
+import { MAP, rng } from "./maps.js";
 
 // Each traversable tile is one bay of the current map (see maps.js).
 export const PLAN = MAP.plan;
@@ -84,3 +84,18 @@ export function mountPoint(x, z) {
     return { x: center(x), z: center(z) + 0.7, yaw: Math.PI, partition: true };
   return { x: center(x), z: center(z) - 0.7, yaw: 0, partition: true };
 }
+
+// Uma lista determinística para geometria, colisões e reserva dos pontos de interação.
+export const furniture = [];
+if (MAP.id === "nivel0") {
+  const random = rng(977);
+  PLAN.forEach((row,z) => [...row].forEach((tile,x) => {
+    if (tile !== "#") return;
+    const side = directions.find(([dx,dz]) => free(x+dx,z+dz));
+    if (!side || random() >= .35) return;
+    const roll = random(), tx = x+side[0], tz = z+side[1];
+    if ([SPAWN, EXIT, ...PAGES].some(([a,b]) => a === tx && b === tz)) return;
+    furniture.push({x,z,side,roll,tx,tz});
+  }));
+}
+export const furnished = (x,z) => furniture.some(f => f.tx === x && f.tz === z);

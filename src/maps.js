@@ -6,7 +6,7 @@ import { landmarks } from "./highway.js";
 const W = 27,
   H = 25;
 
-function rng(seed) {
+export function rng(seed) {
   return () =>
     (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 }
@@ -175,6 +175,19 @@ function forest() {
   ]);
 }
 
+// Vagas em clareiras, sem alterar os locais das páginas nem separar a malha de navegação.
+function parkCars(map, spots) {
+  const g = map.plan.map(row => [...row]);
+  for (const [x,z] of spots) {
+    if (g[z][x] !== "." || g[z][x-1] !== "." || g[z][x+1] !== ".") continue;
+    if ([map.spawn, map.enemy, map.exit, ...map.pages].some(([a,b]) => Math.abs(a-x)+Math.abs(b-z) <= 1)) continue;
+    g[z][x] = "C";
+    if (distances(g, map.spawn).size !== g.flat().filter(v => v === ".").length) g[z][x] = ".";
+  }
+  map.plan = g.map(row => row.join(""));
+  return map;
+}
+
 function blizzard() {
   const random = rng(5113);
   const g = maze(random, 0.62);
@@ -182,7 +195,7 @@ function blizzard() {
     for (let x = 1; x < W - 1; x++) if (g[z][x] === "#" && random() < 0.28) g[z][x] = ".";
   clearing(g, 10, 9, 7, 6);
   border(g);
-  return finish(g, [13, 12], [
+  return parkCars(finish(g, [13, 12], [
     ["Branco", "Não vejo meus pés. Só sei que ando porque o frio muda."],
     ["Pegadas", "As pegadas na neve vão até mim e param."],
     ["Abrigo", "Cavei um buraco na neve. Quando acordei, a entrada estava tapada por fora."],
@@ -191,7 +204,7 @@ function blizzard() {
     ["Ventania", "O vento para quando ele chega perto. É assim que eu sei."],
     ["Mastro", "A bandeira do posto está rasgada em oito tiras."],
     ["Posto", "A porta do posto de observação fica no centro do descampado."],
-  ]);
+  ]), [[11,12],[7,7],[20,9],[11,19],[21,21],[15,4]]);
 }
 
 function garage() {
@@ -205,8 +218,8 @@ function garage() {
   for (let z = 1; z < H - 1; z++)
     for (let x = 1; x < W - 1; x++)
       if (g[z][x] === "." && x % 3 && z % 3 && random() < 0.11) g[z][x] = "#";
-  return finish(g, [13, 12], [
-    ["Vaga 0", "Todas as vagas estão ocupadas por carros cobertos com lona."],
+  return parkCars(finish(g, [13, 12], [
+    ["Vaga 0", "Os carros nesta fileira têm a mesma chave. Ela estava no meu bolso."],
     ["Alarme", "Um alarme dispara três andares abaixo. Este é o último andar."],
     ["Ticket", "O ticket diz que entrei há 41 anos."],
     ["Rampa", "Desci a rampa quatro vezes e voltei ao mesmo andar."],
@@ -214,7 +227,7 @@ function garage() {
     ["Elevador", "O elevador chega, abre e espera. Ninguém sai."],
     ["Pilar 7", "Atrás do pilar 7 o concreto está riscado de dentro para fora."],
     ["Cabine", "A saída de pedestres fica ao lado de onde você estacionou."],
-  ]);
+  ]), [[10,12],[16,12],[6,3],[10,3],[19,3],[15,6],[19,6],[6,10],[21,10],[10,15],[16,15],[5,18],[16,19],[20,19],[9,21],[16,21]]);
 }
 
 const level0 = {
@@ -301,7 +314,7 @@ export const MAPS = [
     id: "garagem",
     title: "Garagem",
     place: "SUBSOLO 3",
-    blurb: "Concreto, lâmpadas de sódio piscando e carros cobertos por lonas. Os pilares escondem mais do que deveriam.",
+    blurb: "Concreto, lâmpadas de sódio piscando e carros abandonados. Os pilares escondem mais do que deveriam.",
     exitLabel: "PEDESTRES",
     ...garage(),
     theme: { kind: "garage" },

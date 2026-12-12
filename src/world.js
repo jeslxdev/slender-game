@@ -1,3 +1,4 @@
+import { propTextures, lightProps } from "./patina.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
 import { createSlender } from "./slender.js";
 import { createPlayer } from "./player.js";
@@ -5,7 +6,7 @@ import * as T from "three";
 import { createTapePass } from "./tape.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  PLAN,
+  PLAN, furniture, furnished,
   TILE,
   HEIGHT,
   PAGES,
@@ -16,7 +17,7 @@ import {
   SPAWN,
 } from "./level.js";
 import { MAP } from "./maps.js";
-import { THEMES, officeProp, thicket } from "./themes.js";
+import { THEMES, officeProp, thicket, parkedCar } from "./themes.js";
 import { pageTexture, wallMarks, floorLitter } from "./dread.js";
 import { createLeaves, createFootprints, swayMaterials, tickWind, gust } from "./nature.js";
 
@@ -318,28 +319,42 @@ export function createWorld(host) {
   }
   const special = theme ? [] : ["8,15", "9,13", "8,10", "20,4", "4,19"];
   // Materiais dos adereços low-poly dos mapas novos.
+  const wear = propTextures(canvasTexture, rng, MAP.id === "garagem");
   const props = {
-    pole: mat(0x3a3a38),
+    headlamp: mat(0xf1ebd4, wear.light),
+    tail: mat(0xac2119, wear.light),
+    dial: mat(0xffffff, wear.dial),
+    pearl: mat(0xc6c7be, wear.steel),
+    shade: new T.MeshBasicMaterial({
+      color: 0x090907, transparent:true, depthWrite:false,
+      map: canvasTexture(64,64,g => {
+        for (let i=0;i<15;i++) {
+          g.fillStyle="rgba(255,255,255,.12)";
+          g.fillRect(i, i, 64-i*2, 64-i*2);
+        }
+      },false),
+    }),
+    pole: mat(0x3a3a38, wear.steel),
     sodium: mat(0xffc56a),
     awningRed: mat(0x8a2f26),
     awningBlue: mat(0x2d4f6e),
-    crate: mat(0x6b5133),
-    bark: mat(0x3a2a1c),
+    crate: mat(0x6b5133, wear.steel),
+    bark: mat(0x3a2a1c, wear.wood),
     pine: mat(0x22382a),
     pineDark: mat(0x18291e),
     pineSnow: mat(0x50655a),
     snowCap: mat(0xe9eff4),
     rock: mat(0x6f7378),
     rust: mat(0x6a3b22),
-    drum: mat(0x2f4a3a),
-    carRed: mat(0x5a1f1b),
-    carBlue: mat(0x1f3550),
-    glass: mat(0x111417),
+    drum: mat(0x2f4a3a, wear.steel),
+    carRed: mat(0x5a1f1b, wear.steel),
+    carBlue: mat(0x1f3550, wear.steel),
+    glass: mat(0xffffff, wear.glass),
     tire: mat(0x151515),
-    deadwood: mat(0x2b231b),
-    stump: mat(0x4a3826),
+    deadwood: mat(0x2b231b, wear.wood),
+    stump: mat(0x4a3826, wear.wood),
     tent: mat(0x3d4a2c),
-    fence: mat(0x5b4a37),
+    fence: mat(0x5b4a37, wear.wood),
     cone: mat(0xc2581e),
     paper: mat(0xb9b098),
     neon: mat(0x7a2a2a),
@@ -352,11 +367,11 @@ export function createWorld(host) {
     needleSnow: card(0xb6c0c4, "snow"),
     canopy: mat(0xcfcfc6),
     stripe: mat(0x9b2a22),
-    pump: mat(0xa8352a),
+    pump: mat(0xa8352a, wear.steel),
     screen: mat(0x1c2a20),
     curb: mat(0x8f8f86),
     bollard: mat(0xc8a030),
-    shelf: mat(0x6d7276),
+    shelf: mat(0x6d7276, wear.steel),
     prodA: mat(0x8a3a2a),
     prodB: mat(0xc0a040),
     prodC: mat(0x2f5a7a),
@@ -366,7 +381,7 @@ export function createWorld(host) {
     lineWhite: mat(0xcfcfc0),
     lineYellow: mat(0xc8a83a),
     roadSign: mat(0x2a5a3a),
-    metal: mat(0x8a8c8a),
+    metal: mat(0x8a8c8a, wear.steel),
   };
   const add = {
     center,
@@ -402,6 +417,14 @@ export function createWorld(host) {
   // Cartão de folhagem: plano girado em X, depois Z, depois Y.
   add.card = (w, h, x, y, z, material, rx = 0, rz = 0, ry = 0) =>
     push(new T.PlaneGeometry(w, h).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), material);
+  add.triangle = (a,b,c,material) => {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute([...a,...b,...c],3));
+    geo.setAttribute("uv",new T.Float32BufferAttribute([0,0,1,0,.5,1],2));
+    geo.setIndex([0,1,2]);
+    geo.computeVertexNormals();
+    push(geo,material);
+  };
   // Galho entre dois pontos, afinando na ponta.
   const limbUp = new T.Vector3(0, 1, 0);
   add.limb = (a, b, r1, r2, material) => {
@@ -431,28 +454,19 @@ export function createWorld(host) {
     );
   void plainBox;
   if (!theme) {
-    const scatter = rng(977),
-      office = {
+    const office = {
         chair: mat(0x2c2d33),
-        metal: mat(0x6c6e66),
-        cabinet: mat(0x7d7a62),
+        metal: mat(0x6c6e66, wear.steel),
+        cabinet: mat(0x7d7a62, wear.steel),
         paperPile: mat(0xd6cfb4),
         warning: mat(0xd2a91e),
         tile: mat(0xa8a690),
         void: mat(0x0b0b08),
         waterJug: mat(0x6f8fa3),
-        carton: mat(0x8a6a42),
+        carton: mat(0x8a6a42, wear.steel),
       };
-    PLAN.forEach((row, z) =>
-      [...row].forEach((v, x) => {
-        if (v !== "#") return;
-        const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) =>
-          free(x + dx, z + dz),
-        );
-        if (side && scatter() < 0.35)
-          officeProp(add, x, z, scatter, office, side, HEIGHT);
-      }),
-    );
+    for (const {x,z,side,roll} of furniture)
+      officeProp(add, x, z, roll, office, side, HEIGHT);
   }
   if (theme) {
     const scatter = rng(977);
@@ -624,13 +638,14 @@ export function createWorld(host) {
     [...row].forEach((v, x) => {
       // Na mata o chão continua por baixo das árvores e não há paredes pintadas.
       const ground = theme?.floorType?.(x, z) || "floor";
+      if (v === "C" && MAP.id !== "mercado") parkedCar(add, center(x), center(z), x, props, theme.snow);
       if (v !== "." && theme?.natural) {
         surface("floor", TILE, TILE, -Math.PI / 2, 0, center(x), 0, center(z), ground);
         // Balcão e prateleiras ficam dentro do prédio: precisam da parede e do teto.
         if (v !== "#" && v !== "B") buildingShell(x, z);
         return;
       }
-      if (v !== ".") return;
+      if (v !== "." && v !== "C") return;
       const a = center(x),
         b = center(z),
         s = TILE / 2;
@@ -642,18 +657,18 @@ export function createWorld(host) {
       }
       if (!theme?.outdoor)
         surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
-      if (!free(x, z - 1))
+      if (PLAN[z - 1][x] === "#")
         surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s);
-      if (!free(x, z + 1))
+      if (PLAN[z + 1][x] === "#")
         surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s);
-      if (!free(x - 1, z))
+      if (PLAN[z][x - 1] === "#")
         surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b);
-      if (!free(x + 1, z))
+      if (PLAN[z][x + 1] === "#")
         surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b);
     }),
   );
   if (!theme?.natural)
-    wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
+    wallMarks(scene, PLAN, (x,z) => free(x,z) || PLAN[z]?.[x] === "C", center, TILE, HEIGHT, canvasTexture, rng);
   theme?.special?.(add, PLAN, props, HEIGHT, (text, bg, fg, x, y, z, yaw, w, h) =>
     panel(w, h, x, y, z, yaw, new T.MeshBasicMaterial({ map: sign(text, bg, fg, 384), color: 0x9a9a9a, side: T.DoubleSide })),
   );
@@ -870,7 +885,7 @@ export function createWorld(host) {
       corners = [];
     PLAN.forEach((row, z) =>
       [...row].forEach((v, x) => {
-        if (v !== ".") return;
+        if (v !== "." || furnished(x,z)) return;
         const exits = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz)).length;
         (exits === 1 ? corners : tiles).push([x, z]);
       }),
@@ -913,7 +928,7 @@ export function createWorld(host) {
     PLAN.forEach((row, z) =>
       [...row].forEach((v, x) => {
         const d = Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]);
-        if (v !== "." || d < 5 || d > 10) return;
+        if (v !== "." || furnished(x,z) || d < 5 || d > 10) return;
         if (PAGES.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 2)) return;
         if (!mountPoint(x, z).partition) options.push([x, z]);
       }),
@@ -1021,6 +1036,8 @@ export function createWorld(host) {
     mat(0xffffff, sign(MAP.exitLabel, "#504e3c", "#e3dcae", 384)),
   );
   for (const [material, list] of boxes) {
+    if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
+      lightProps(material, flash, direction, lampOrigin);
     powered.push(material);
     scene.add(new T.Mesh(mergeGeometries(list), material));
     list.forEach((g) => g.dispose());
