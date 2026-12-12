@@ -1,3 +1,4 @@
+import { residue } from "./residue.js";
 // Detalhes que deixam o cenário mais pesado: as páginas desenhadas à mão,
 // marcas nas paredes e sujeira no chão. Texturas de contato e traços em canvas.
 import tracesUrl from "./assets/hand-traces.png";
@@ -375,6 +376,9 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
+  const traces = ["eye", "count", "sole"].map((type, i) =>
+    decal(canvasTexture(512, 512, g => residue(g, rng(193 + i), type), false)),
+  );
   const hands = handTraces(canvasTexture, rng).map(decal);
   const materials = marks.flatMap((paint, i) =>
     Array.from({ length: 3 }, (_, variant) => {
@@ -414,6 +418,22 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
         );
         mesh.rotation.y = Math.atan2(-dx, -dz);
         mesh.rotation.z = (pick() - 0.5) * 0.3;
+        // Intercala pistas sem alterar a sequência de geração do mapa.
+        if (count % 7 === 3) {
+          const index = Math.floor(count / 7) % 2;
+          mesh.material = traces[index];
+          mesh.name = index ? "tally" : "eye";
+          mesh.scale.set(0.78, 1.24, 1);
+          mesh.position.y = 1.52;
+          if (count % 21 === 3) {
+            const trail = new T.Mesh(geo, traces[2]);
+            trail.name = "sole";
+            trail.scale.set(1.55, 2.47, 1);
+            trail.rotation.set(-Math.PI / 2, mesh.rotation.y, 0, "YXZ");
+            trail.position.set(mesh.position.x - dx * 1.17, 0.009, mesh.position.z - dz * 1.17);
+            scene.add(trail);
+          }
+        }
         scene.add(mesh);
         count++;
       }
