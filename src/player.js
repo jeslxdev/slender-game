@@ -61,8 +61,7 @@ export function createPlayer() {
     seam = cloth(0x33392e),
     pants = cloth(0x393c3e);
   const boot = cloth(0x282320),
-    skin = cloth(0xbd8c71),
-    knuckle = cloth(0xb47f63);
+    skin = cloth(0xbd8c71);
   const rubber = cloth(0x252a2a),
     metal = new T.MeshPhongMaterial({ color: 0x555e5b, shininess: 28 });
   const brass = cloth(0xb09a68),
@@ -134,8 +133,7 @@ export function createPlayer() {
   oval(left, skin, -0.043, -0.59, -0.01, 0.044, 0.083, 0.035);
   batch(left);
 
-  // Battery torch points down local -Z. The knuckles wrap over the grip;
-  // the thumb folds back across the inside of the hand.
+  // Battery torch points down local -Z. Fingers curl beneath the grip.
   function barrel(back, front, rBack, rFront, material) {
     const m = part(
       grip,
@@ -158,69 +156,53 @@ export function createPlayer() {
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
   lens.position.z = -0.19;
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
-  // Mão arredondada: dedos em cápsulas com nós salientes e unhas, palma e
-  // pulso ovais, pele com sombreamento suave para não parecer feita de caixas.
-  const flesh = cloth(0xc4927a),
-    joint = cloth(0xa87259),
-    nail = cloth(0xd8b2a0);
-  function bone(material, r, from, to) {
-    const dir = to.clone().sub(from),
-      len = Math.max(0.001, dir.length());
-    const mesh = part(grip, new T.CapsuleGeometry(r, len, 1, 6), material);
-    mesh.position.copy(from).lerp(to, 0.5);
-    mesh.quaternion.setFromUnitVectors(up, dir.normalize());
-    return mesh;
+  // Seções elípticas em milímetros, perpendiculares à curva de cada dedo.
+  function sculpt(rows, reference) {
+    const points = rows.map(([x, y, z]) => vector(x, y, z).multiplyScalar(0.001));
+    const vertices = [], indices = [], sides = 10;
+    rows.forEach(([, , , r, depth = r], i) => {
+      const tangent = points[Math.min(i + 1, points.length - 1)]
+        .clone().sub(points[Math.max(0, i - 1)]).normalize();
+      const u = tangent.clone().cross(reference).normalize();
+      const v = tangent.clone().cross(u);
+      for (let j = 0; j < sides; j++) {
+        const a = j * 2 * Math.PI / sides;
+        vertices.push(...points[i].clone()
+          .addScaledVector(u, r * Math.cos(a) / 1000)
+          .addScaledVector(v, depth * Math.sin(a) / 1000).toArray());
+        if (!i) continue;
+        const k = i * sides + j, n = i * sides + (j + 1) % sides;
+        indices.push(k - sides, n - sides, k, k, n - sides, n);
+      }
+    });
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(vertices.length / 3 * 2), 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    part(grip, geometry, skin);
   }
-  const palm = oval(grip, flesh, 0.047, 0.004, 0.05, 0.017, 0.035, 0.05);
-  palm.rotation.z = 0.12;
-  oval(grip, flesh, 0.044, -0.006, 0.096, 0.018, 0.03, 0.024);
-  // Tendões nas costas da mão.
-  for (const dz of [-0.022, -0.004, 0.014, 0.03])
-    oval(grip, joint, 0.062, 0.006, 0.05 + dz * 0.6, 0.003, 0.03, 0.004).rotation.z = 0.12;
-  const around = (radius, angle, z) =>
-    vector(radius * Math.cos(angle), radius * Math.sin(angle), z);
-  const fingers = [
-    [-0.031, 0.0115, 1.05],
-    [-0.008, 0.012, 1.12],
-    [0.015, 0.0115, 1.04],
-    [0.036, 0.0098, 0.88],
-  ];
-  for (const [z, r, size] of fingers) {
-    const radius = 0.036 + r * 1.1 + 0.004;
-    const points = [0.15, 1.0, 1.65, 2.1].map((angle, k) =>
-      around(radius, k ? 0.15 + (angle - 0.15) * size : angle, z - k * 0.002),
-    );
-    for (let j = 0; j < 3; j++) {
-      const w = r * (1 - j * 0.12);
-      bone(flesh, w, points[j], points[j + 1]);
-      // Nó do dedo: um pouco mais largo e avermelhado.
-      oval(grip, joint, points[j].x, points[j].y, points[j].z, w * 1.12, w * 1.12, w * 1.05);
+  sculpt([
+    [46, 0, -39, 0], [46, 0, -30, 12, 22], [47, 0, -12, 15, 30],
+    [48, -1, 22, 17, 34], [48, -4, 51, 19, 34], [43, -10, 76, 24, 31],
+    [41, -17, 102, 29, 29], [41, -20, 114, 0],
+  ], up);
+  for (const [z, width, arc] of [[-27, 11, 3.14], [-5, 11.5, 3.26], [17, 10.5, 3.09], [37, 9, 2.92]]) {
+    const rows = [[48, -4, z, 0]];
+    for (const [t, scale] of [[0.09, 1.1], [0.28, 1], [0.43, 1.04], [0.58, 0.9],
+      [0.71, 0.94], [0.86, 0.82], [0.95, 0.72], [0.985, 0.45], [1, 0]]) {
+      const a = -arc * t, r = width * scale, radius = 35 + Math.max(6, r);
+      rows.push([radius * Math.cos(a), radius * Math.sin(a), z - t * 4, r]);
     }
-    // Unha na ponta, virada para fora.
-    const tipPoint = points[3],
-      out = tipPoint.clone().setZ(0).normalize();
-    const n = oval(
-      grip,
-      nail,
-      tipPoint.x + out.x * r * 0.55,
-      tipPoint.y + out.y * r * 0.55,
-      tipPoint.z,
-      r * 0.45,
-      r * 0.75,
-      r * 0.8,
-    );
-    n.quaternion.setFromUnitVectors(up, out);
+    sculpt(rows, vector(0, 0, 1));
   }
-  const thumbPoints = [
-    vector(0.04, -0.036, 0.064),
-    around(0.052, -0.9, 0.03),
-    around(0.049, -1.6, 0.004),
-    around(0.046, -2.1, -0.014),
-  ];
-  [0.0125, 0.011, 0.0095].forEach((w, j) => {
-    bone(flesh, w, thumbPoints[j], thumbPoints[j + 1]);
-    oval(grip, joint, thumbPoints[j].x, thumbPoints[j].y, thumbPoints[j].z, w * 1.15, w * 1.15, w * 1.1);
-  });
+  sculpt([
+    [46, 5, 67, 0], [44, 14, 48, 19], [36, 28, 28, 17],
+    [23, 40, 10, 14], [13, 45, -5, 12], [7, 46, -20, 12],
+    [4, 46, -33, 10], [3, 46, -38, 7], [3, 46, -41, 0],
+  ], up);
+  const nail = oval(grip, cloth(0xd6a88d), 0.005, 0.0557, -0.028, 0.007, 0.0015, 0.008);
+  nail.rotation.set(-0.16, 0.2, -0.08);
   batch(grip);
 
   const upper = link(root, jacket, 0.083, 0.063),
