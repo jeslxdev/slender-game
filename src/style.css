@@ -143,6 +143,11 @@ footer,
 .objective small,
 .game-top,
 .game-bottom,
+#notice,
+#interact {
+  font: 500 10px var(--mono);
+  letter-spacing: 0.11em;
+}
 #errands,
 #shop {
   position: absolute;
