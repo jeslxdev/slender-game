@@ -158,82 +158,59 @@ export function createPlayer() {
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
   lens.position.z = -0.19;
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
-  // Back of the hand: a flat, slightly tapered slab on the outside of the grip,
-  // so it reads as a hand and not a balloon. It runs from the wrist to the
-  // knuckle line, where the fingers start wrapping over the barrel.
-  const back = part(
+  // Low-poly hand, in the style of old console horror: only boxes, no round
+  // parts. The palm sits on the outside of the grip and each finger is three
+  // square blocks following the barrel.
+  const block = (material, w, d) =>
+    part(grip, new T.BoxGeometry(w, 1, d), material);
+  const palm = part(
     grip,
-    new T.CylinderGeometry(0.027, 0.031, 0.084, 8),
+    new T.BoxGeometry(0.026, 0.062, 0.088),
     skin,
-    0.045,
-    0.008,
-    0.046,
+    0.047,
+    0.004,
+    0.048,
   );
-  back.rotation.x = Math.PI / 2;
-  back.scale.set(0.42, 1, 1.12);
-  oval(grip, skin, 0.04, -0.022, 0.072, 0.017, 0.019, 0.03);
-  // Rounded ends: the knuckle ridge and the wrist, so the slab has no hard edges.
-  oval(grip, knuckle, 0.045, 0.01, 0.006, 0.013, 0.032, 0.012);
-  oval(grip, skin, 0.042, -0.006, 0.09, 0.016, 0.03, 0.02);
-  // Each finger follows the barrel at a fixed distance, in three tapering
-  // phalanges with only a small bump on the first knuckle.
+  palm.rotation.z = 0.12;
+  part(
+    grip,
+    new T.BoxGeometry(0.028, 0.054, 0.032),
+    skin,
+    0.044,
+    -0.006,
+    0.094,
+  );
   const around = (radius, angle, z) =>
     vector(radius * Math.cos(angle), radius * Math.sin(angle), z);
   const fingers = [
-    [-0.033, 0.0105, 1],
-    [-0.012, 0.0112, 1.04],
-    [0.009, 0.0106, 0.98],
-    [0.028, 0.0094, 0.82],
+    [-0.031, 0.023, 1.05],
+    [-0.008, 0.024, 1.12],
+    [0.015, 0.023, 1.04],
+    [0.036, 0.02, 0.88],
   ];
   for (const [z, width, size] of fingers) {
-    const radius = 0.036 + width;
-    const angles = [0.12, 0.98, 1.6, 2.05].map((a, k) =>
-      k ? 0.12 + (a - 0.12) * size : a,
+    const radius = 0.036 + width * 0.55;
+    const points = [0.15, 1.0, 1.65, 2.1].map((a, k) =>
+      around(radius, k ? 0.15 + (a - 0.15) * size : a, z - k * 0.002),
     );
-    const points = angles.map((a, k) => around(radius, a, z - k * 0.002));
     for (let j = 0; j < 3; j++) {
-      const r = width * (1 - j * 0.12);
-      segment(
-        link(grip, j ? skin : knuckle, r, r * 0.92),
-        points[j],
-        points[j + 1],
-      );
+      const w = width * (1 - j * 0.1);
+      segment(block(j ? skin : knuckle, w, w * 0.9), points[j], points[j + 1]);
     }
-    const bump = points[1];
-    oval(
-      grip,
-      knuckle,
-      bump.x,
-      bump.y,
-      bump.z,
-      width * 0.95,
-      width * 0.9,
-      width,
-    );
-    const tipEnd = points[3];
-    oval(
-      grip,
-      skin,
-      tipEnd.x,
-      tipEnd.y,
-      tipEnd.z,
-      width * 0.86,
-      width * 0.8,
-      width * 0.9,
-    );
   }
-  // Thumb closes under the barrel from the base of the palm.
   const thumbPoints = [
-    vector(0.042, -0.034, 0.066),
-    around(0.05, -0.85, 0.032),
-    around(0.048, -1.55, 0.006),
-    around(0.046, -2.05, -0.012),
+    vector(0.04, -0.036, 0.064),
+    around(0.05, -0.9, 0.03),
+    around(0.047, -1.6, 0.004),
+    around(0.044, -2.1, -0.014),
   ];
-  [0.016, 0.0135, 0.0118].forEach((r, j) =>
-    segment(link(grip, skin, r, r * 0.9), thumbPoints[j], thumbPoints[j + 1]),
+  [0.024, 0.021, 0.018].forEach((w, j) =>
+    segment(
+      block(j ? skin : knuckle, w, w * 0.9),
+      thumbPoints[j],
+      thumbPoints[j + 1],
+    ),
   );
-  const thumbEnd = thumbPoints[3];
-  oval(grip, skin, thumbEnd.x, thumbEnd.y, thumbEnd.z, 0.011, 0.01, 0.012);
   batch(grip);
 
   const upper = link(root, jacket, 0.083, 0.063),
