@@ -158,57 +158,82 @@ export function createPlayer() {
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
   lens.position.z = -0.19;
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
-  oval(grip, skin, 0.037, -0.006, 0.038, 0.035, 0.046, 0.079);
-  for (let i = 0; i < 4; i++) {
-    const z = -0.033 + i * 0.027,
-      curl = 1 - i * 0.055;
-    const points = [
-      vector(0.039, 0.011, z),
-      vector(0.026, 0.039 * curl, z - 0.002),
-      vector(-0.01, 0.04 * curl, z - 0.004),
-      vector(-0.031, 0.02 * curl, z - 0.006),
-    ];
+  // Back of the hand: a flat, slightly tapered slab on the outside of the grip,
+  // so it reads as a hand and not a balloon. It runs from the wrist to the
+  // knuckle line, where the fingers start wrapping over the barrel.
+  const back = part(
+    grip,
+    new T.CylinderGeometry(0.027, 0.031, 0.084, 8),
+    skin,
+    0.045,
+    0.008,
+    0.046,
+  );
+  back.rotation.x = Math.PI / 2;
+  back.scale.set(0.42, 1, 1.12);
+  oval(grip, skin, 0.04, -0.022, 0.072, 0.017, 0.019, 0.03);
+  // Rounded ends: the knuckle ridge and the wrist, so the slab has no hard edges.
+  oval(grip, knuckle, 0.045, 0.01, 0.006, 0.013, 0.032, 0.012);
+  oval(grip, skin, 0.042, -0.006, 0.09, 0.016, 0.03, 0.02);
+  // Each finger follows the barrel at a fixed distance, in three tapering
+  // phalanges with only a small bump on the first knuckle.
+  const around = (radius, angle, z) =>
+    vector(radius * Math.cos(angle), radius * Math.sin(angle), z);
+  const fingers = [
+    [-0.033, 0.0105, 1],
+    [-0.012, 0.0112, 1.04],
+    [0.009, 0.0106, 0.98],
+    [0.028, 0.0094, 0.82],
+  ];
+  for (const [z, width, size] of fingers) {
+    const radius = 0.036 + width;
+    const angles = [0.12, 0.98, 1.6, 2.05].map((a, k) =>
+      k ? 0.12 + (a - 0.12) * size : a,
+    );
+    const points = angles.map((a, k) => around(radius, a, z - k * 0.002));
     for (let j = 0; j < 3; j++) {
-      const digit = link(
-        grip,
-        j === 2 ? skin : knuckle,
-        (0.013 - i * 0.0006) * curl,
-        (0.012 - i * 0.0006) * curl,
+      const r = width * (1 - j * 0.12);
+      segment(
+        link(grip, j ? skin : knuckle, r, r * 0.92),
+        points[j],
+        points[j + 1],
       );
-      segment(digit, points[j], points[j + 1]);
-      if (j > 0)
-        oval(
-          grip,
-          knuckle,
-          points[j].x,
-          points[j].y,
-          points[j].z,
-          0.012 * curl,
-          0.012 * curl,
-          0.012 * curl,
-        );
     }
+    const bump = points[1];
+    oval(
+      grip,
+      knuckle,
+      bump.x,
+      bump.y,
+      bump.z,
+      width * 0.95,
+      width * 0.9,
+      width,
+    );
+    const tipEnd = points[3];
     oval(
       grip,
       skin,
-      points[3].x,
-      points[3].y,
-      points[3].z,
-      0.012,
-      0.013,
-      0.011,
+      tipEnd.x,
+      tipEnd.y,
+      tipEnd.z,
+      width * 0.86,
+      width * 0.8,
+      width * 0.9,
     );
   }
-  const thumb = link(grip, skin, 0.022, 0.014);
-  segment(thumb, vector(0.024, -0.028, 0.071), vector(-0.033, -0.012, 0.03));
-  const thumbTip = link(grip, skin, 0.015, 0.012);
-  oval(grip, skin, -0.033, -0.012, 0.03, 0.016, 0.015, 0.016);
-  segment(
-    thumbTip,
-    vector(-0.033, -0.012, 0.03),
-    vector(-0.035, 0.005, -0.019),
+  // Thumb closes under the barrel from the base of the palm.
+  const thumbPoints = [
+    vector(0.042, -0.034, 0.066),
+    around(0.05, -0.85, 0.032),
+    around(0.048, -1.55, 0.006),
+    around(0.046, -2.05, -0.012),
+  ];
+  [0.016, 0.0135, 0.0118].forEach((r, j) =>
+    segment(link(grip, skin, r, r * 0.9), thumbPoints[j], thumbPoints[j + 1]),
   );
-  oval(grip, skin, -0.035, 0.005, -0.019, 0.014, 0.012, 0.017);
+  const thumbEnd = thumbPoints[3];
+  oval(grip, skin, thumbEnd.x, thumbEnd.y, thumbEnd.z, 0.011, 0.01, 0.012);
   batch(grip);
 
   const upper = link(root, jacket, 0.083, 0.063),
@@ -223,6 +248,8 @@ export function createPlayer() {
   const tip = vector(0, 0, 0),
     start = vector(0, 0, 0),
     end = vector(0, 0, 0);
+  // 0 com a lanterna erguida, 1 com ela abaixada junto ao corpo.
+  let lowered = 0;
   function pose({
     x,
     y,
@@ -264,9 +291,11 @@ export function createPlayer() {
     left.rotation.x = -Math.sin(phase) * 0.3 * forward;
     const sway = reduced ? 0 : gait,
       breath = reduced ? lift * 0.33 : lift;
+    lowered += ((light ? 0 : 1) - lowered) * 0.08;
     const offsetX = Math.min(0.182, Math.max(0.07, aspect * 0.12));
-    const reach = 0.45,
-      drop = -0.148 + breath * 0.76 + (reduced ? 0 : bounce * 0.45);
+    const reach = 0.45 - 0.12 * lowered,
+      drop =
+        -0.148 - 0.2 * lowered + breath * 0.76 + (reduced ? 0 : bounce * 0.45);
     grip.position.set(
       offsetX + 0.009 * Math.sin(phase) * sway,
       1.58 + drop * Math.cos(pitch) + reach * Math.sin(pitch),
@@ -275,7 +304,11 @@ export function createPlayer() {
         0.3 * lookingDown * lookingDown,
     );
     grip.rotation.set(
-      pitch + 0.105 + breath * 0.8 + 0.024 * Math.cos(2 * phase) * sway,
+      pitch +
+        0.105 -
+        0.95 * lowered +
+        breath * 0.8 +
+        0.024 * Math.cos(2 * phase) * sway,
       0.105,
       -0.32 + 0.02 * Math.sin(phase) * sway,
       "YXZ",
