@@ -413,7 +413,8 @@ export function createWorld(host) {
     }),
   );
   function surface(type, w, h, rx, ry, x, y, z) {
-    const geo = new T.PlaneGeometry(w, h, 4, 4);
+    // Malha mais fina para a sombra dos cantos sair em degradê.
+    const geo = new T.PlaneGeometry(w, h, 8, 8);
     geo.rotateX(rx);
     geo.rotateY(ry);
     geo.translate(x, y, z);
@@ -451,7 +452,28 @@ export function createWorld(host) {
           (incidence * (type === "ceiling" ? 0.75 : 1.75)) /
           (1 + d2 * 0.23 + (HEIGHT - py) * 0.18);
       }
-      const value = Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
+      // Oclusão de ambiente: escurece junto do chão, do teto e dos cantos,
+      // como nas casas dos jogos de terror.
+      const smooth = (e0, e1, v) => {
+        const k = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+        return k * k * (3 - 2 * k);
+      };
+      let ao = 1;
+      if (type === "wall") {
+        ao *= 0.5 + 0.5 * smooth(0, 0.85, py);
+        if (!theme?.outdoor) ao *= 1 - 0.35 * smooth(HEIGHT - 0.7, HEIGHT, py);
+      } else if (!theme?.natural) {
+        const lx = px - x,
+          lz = pz - z,
+          tx = Math.floor(x / TILE),
+          tz = Math.floor(z / TILE);
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (free(tx + dx, tz + dz)) continue;
+          const d = TILE / 2 - (dx * lx + dz * lz);
+          ao *= 0.5 + 0.5 * smooth(0, 1.0, d);
+        }
+      }
+      const value = ao * Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
       colors.push(
         value * (archive ? 0.86 : 1.04) * tint[0],
         value * (maintenance ? 0.78 : 0.99) * tint[1],
