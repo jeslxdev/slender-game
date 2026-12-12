@@ -124,6 +124,7 @@ export const THEMES = {
   },
   forest: {
     outdoor: true,
+    natural: true,
     background: 0x07090c,
     fog: [0x0a0f12, 0.075],
     hemi: [0x7f93b8, 0x1f2a1c, 0.75],
@@ -222,6 +223,7 @@ export const THEMES = {
     wallRepeat: 1,
     floorScale: 3,
     snow: true,
+    natural: true,
     wall(g, w, h, { grain, random }) {
       // Montes de neve com gelo azulado e camadas de vento.
       grain(g, w, h, [150, 164, 180], 22);
@@ -392,5 +394,44 @@ export function officeProp(add, x, z, random, mats, side, height) {
     // Caixas de papelão e papéis.
     add.tilt(0.55, 0.42, 0.45, bx, 0.21, bz, mats.carton, 0, yaw + 0.2, 0);
     add.tilt(0.45, 0.36, 0.4, bx + 0.05, 0.6, bz, mats.carton, 0, yaw - 0.3, 0.1);
+  }
+}
+
+// Mata fechada: em vez de um bloco com textura, o bloco de parede vira três ou
+// quatro árvores e uma fileira de arbustos que tapa as frestas na altura dos
+// olhos. A colisão continua a mesma caixa do bloco.
+export function thicket(add, x, z, random, mats, snowy, edges) {
+  const cx = add.center(x),
+    cz = add.center(z),
+    count = 3 + Math.floor(random() * 2);
+  for (let k = 0; k < count; k++) {
+    const tx = cx + (random() - 0.5) * 2.6,
+      tz = cz + (random() - 0.5) * 2.6,
+      tall = 6 + random() * 4;
+    add.cyl(0.16 + random() * 0.1, tall * 0.7, tx, tall * 0.35, tz, mats.bark, 0, 0, 6);
+    const layers = 4 + Math.floor(random() * 2);
+    for (let l = 0; l < layers; l++)
+      add.cone(
+        (2.0 - l * 0.32) * (0.85 + random() * 0.3),
+        tall * 0.26,
+        tx + (random() - 0.5) * 0.2,
+        tall * (0.3 + l * 0.14),
+        tz + (random() - 0.5) * 0.2,
+        snowy ? (l % 2 ? mats.pineSnow : mats.snowCap) : l % 2 ? mats.pine : mats.pineDark,
+        7,
+        random() * Math.PI,
+      );
+  }
+  // Arbustos e galhos baixos voltados para cada lado aberto do bloco.
+  for (const [dx, dz] of edges) {
+    for (let k = -1; k <= 1; k++) {
+      const along = k * 1.15 + (random() - 0.5) * 0.4;
+      const bx = cx + dx * 1.45 + (dz ? along : 0),
+        bz = cz + dz * 1.45 + (dx ? along : 0),
+        r = 0.7 + random() * 0.45;
+      add.blob(r, bx, r * 0.75, bz, snowy ? mats.snowCap : k % 2 ? mats.bush : mats.bushDark, 1 + random() * 0.4);
+      if (random() < 0.5)
+        add.blob(r * 0.7, bx + (random() - 0.5) * 0.6, r * 1.5, bz + (random() - 0.5) * 0.6, snowy ? mats.pineSnow : mats.pineDark, 1.2);
+    }
   }
 }

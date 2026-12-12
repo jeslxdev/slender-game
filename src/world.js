@@ -15,7 +15,7 @@ import {
   SPAWN,
 } from "./level.js";
 import { MAP } from "./maps.js";
-import { THEMES, officeProp } from "./themes.js";
+import { THEMES, officeProp, thicket } from "./themes.js";
 import { pageTexture, wallMarks, floorLitter } from "./dread.js";
 import { createLeaves, createFootprints, swayMaterials, tickWind, gust } from "./nature.js";
 
@@ -281,6 +281,8 @@ export function createWorld(host) {
     paper: mat(0xb9b098),
     neon: mat(0x7a2a2a),
     ice: mat(0xc9d6e2),
+    bush: mat(0x22331f),
+    bushDark: mat(0x18261a),
   };
   const add = {
     center,
@@ -301,6 +303,9 @@ export function createWorld(host) {
     if (theme) geo.dispose();
   }
   add.box = boxFlat;
+  // Arbusto: icosaedro achatado, bem low-poly.
+  add.blob = (radius, x, y, z, material, squash = 1) =>
+    push(new T.IcosahedronGeometry(radius, 0).scale(1, 0.75 / squash, 1).translate(x, y, z), material);
   function push(geo, material) {
     if (!boxes.has(material)) boxes.set(material, []);
     boxes.get(material).push(theme ? geo.toNonIndexed() : geo);
@@ -353,6 +358,12 @@ export function createWorld(host) {
         if (v === "." && side && theme.lamp?.(x, z, circuit, true)) {
           lamps.push([center(x), center(z)]);
           theme.fixture(add, center(x), center(z), props, HEIGHT, side);
+        }
+        if (v === "#" && theme.natural) {
+          const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz));
+          // Blocos internos (sem caminho ao lado) ganham só uma árvore alta de silhueta.
+          if (edges.length) thicket(add, x, z, scatter, props, !!theme.snow, edges);
+          else if (scatter() < 0.6) thicket(add, x, z, scatter, props, !!theme.snow, []);
         }
         if (v === "#" && theme.prop) {
           // Só decora blocos que fazem fronteira com o caminho.
@@ -467,11 +478,17 @@ export function createWorld(host) {
   }
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
+      // Na mata o chão continua por baixo das árvores e não há paredes pintadas.
+      if (v !== "." && theme?.natural) {
+        surface("floor", TILE, TILE, -Math.PI / 2, 0, center(x), 0, center(z));
+        return;
+      }
       if (v !== ".") return;
       const a = center(x),
         b = center(z),
         s = TILE / 2;
       surface("floor", TILE, TILE, -Math.PI / 2, 0, a, 0, b);
+      if (theme?.natural) return;
       if (!theme?.outdoor)
         surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
       if (!free(x, z - 1))
@@ -484,7 +501,8 @@ export function createWorld(host) {
         surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b);
     }),
   );
-  wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
+  if (!theme?.natural)
+    wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
   // Copas, galhos e toldos balançam; folhas e papéis soltos voam.
   if (theme)
     swayMaterials([
@@ -568,8 +586,15 @@ export function createWorld(host) {
     scene.add(mesh);
     return mesh;
   }
+  // Na mata as páginas ficam pregadas num tronco no lugar da parede.
+  function trunkBehind(p, radius = 0.32) {
+    const bx = p.x - Math.sin(p.yaw) * (radius + 0.02),
+      bz = p.z - Math.cos(p.yaw) * (radius + 0.02);
+    add.cyl(radius, HEIGHT + 2, bx, (HEIGHT + 2) / 2, bz, props.bark, 0, 0, 8);
+  }
   const notes = PAGES.map(([x, z], i) => {
     const p = mountPoint(x, z);
+    if (theme?.natural && !p.partition) trunkBehind(p);
     if (p.partition) {
       box(0.95, 0.85, 0.055, p.x, 1.45, p.z - 0.045, trim);
       box(0.87, 0.77, 0.012, p.x, 1.45, p.z - 0.012, mat(0x786b4a));
@@ -668,6 +693,12 @@ export function createWorld(host) {
     lamp.position.set(0.2, 0.3, 0.09);
     label.position.set(0, -0.28, 0.072);
     box.add(cabinet, lever, lamp, label);
+    if (theme?.natural) {
+      // Poste de madeira que segura o quadro.
+      const px = p.x - Math.sin(p.yaw) * 0.2,
+        pz = p.z - Math.cos(p.yaw) * 0.2;
+      add.tilt(0.22, 2.4, 0.22, px, 1.2, pz, props.fence, 0, p.yaw, 0);
+    }
     box.position.set(p.x, 1.35, p.z);
     box.rotation.y = p.yaw;
     box.translateZ(0.07);
@@ -712,6 +743,18 @@ export function createWorld(host) {
     breaker.lever.rotation.x = on ? 0 : 0.9;
   }
   const door = mountPoint(...EXIT);
+  if (theme?.natural) {
+    // Fachada da cabana ou do posto: tábuas, telhado e janela escura.
+    const back = 0.25,
+      cx = door.x - Math.sin(door.yaw) * back,
+      cz = door.z - Math.cos(door.yaw) * back;
+    const wood = mat(0x4a3626),
+      dark = mat(0x0d0c0a);
+    add.tilt(3.4, HEIGHT, 0.4, cx, HEIGHT / 2, cz, wood, 0, door.yaw, 0);
+    add.tilt(3.8, 0.25, 1.6, cx, HEIGHT + 0.35, cz, theme.snow ? props.snowCap : props.deadwood, 0.35, door.yaw, 0);
+    const side = [Math.cos(door.yaw), -Math.sin(door.yaw)];
+    add.tilt(0.6, 0.5, 0.42, cx + side[0] * 1.15, 1.6, cz + side[1] * 1.15, dark, 0, door.yaw, 0);
+  }
   panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
   const across = new T.Vector3(Math.cos(door.yaw), 0, -Math.sin(door.yaw));
