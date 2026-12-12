@@ -27,7 +27,7 @@ export function woodland(plan, center) {
       || (z === 23 && Math.abs(x - 32) <= 1) || random() > 0.49) return;
     // Deixa os eixos centrais livres para a perseguição.
     const offset = () => (random() < 0.5 ? -1 : 1) * (0.83 + random() * 0.58);
-    trees.push({ x: center(x) + offset(), z: center(z) + offset(), h: 6 + random() * 6, pine: x > 23 });
+    trees.push({ x: center(x) + offset(), z: center(z) + offset(), h: 6 + random() * 6 });
   }));
   return trees;
 }

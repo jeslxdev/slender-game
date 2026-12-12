@@ -1,3 +1,4 @@
+import { rng } from "./maps.js";
 import { woodland, trail, drawLandmarks } from "./highway.js";
 import { sedan } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
@@ -250,16 +251,10 @@ export const THEMES = {
         add.box(0.31, 0.14, 0.55, patrol, 1.62, c(4) + side * 0.34, side > 0 ? mats.pump : mats.prodC);
         add.box(4.49, 0.17, 0.025, patrol, 0.73, c(4) + side * 0.92, mats.carBlue);
       }
-      for (const { x, z, h, pine } of woodland(plan, c)) {
-        add.limb([x, 0, z], [x, h, z], 0.29, 0.05, mats.bark);
-        for (let i = 0; i < 3; i++) {
-          const a = h + i * 2.1, y = h * (0.48 + i * 0.14);
-          const dx = Math.cos(a), dz = Math.sin(a);
-          add.limb([x, y, z], [x + dx, y + 0.7, z + dz], 0.11, 0.04, mats.bark);
-          if (pine) add.cone(1.85 - i * 0.32, 3.7, x, y + 1.35, z, mats.bushDark, 8, a);
-          else leafClump(add, x + dx, y + 1.3, z + dz, 2.15, () => (Math.sin(a * 13) + 1) / 2, mats);
-        }
-      }
+      // A copa usa uma semente separada para não deslocar os troncos da física.
+      const branches = rng(47219);
+      for (const { x, z, h } of woodland(plan, c))
+        broadTree(add, x, z, h, branches, mats, true);
       const x0 = c(7) - T / 2, x1 = c(19) + T / 2, z0 = c(8) - T / 2, z1 = c(11) + T / 2;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       // Marquise do posto com faixa vermelha e luzes embutidas.
@@ -706,9 +701,10 @@ function leafClump(add, x, y, z, size, random, mats) {
   }
 }
 
-export function broadTree(add, x, z, tall, random, mats) {
+export function broadTree(add, x, z, tall, random, mats, trailTree = false) {
   const lean = [(random() - 0.5) * 0.4, (random() - 0.5) * 0.4];
-  const top = [x + lean[0], tall * 0.42, z + lean[1]];
+  // Nas trilhas o tronco acompanha o colisor e a ramificação começa acima do jogador.
+  const top = trailTree ? [x, tall * 0.5, z] : [x + lean[0], tall * 0.42, z + lean[1]];
   add.limb([x, 0, z], top, 0.3, 0.17, mats.bark);
   // Raízes.
   for (let k = 0; k < 3; k++) {
@@ -723,7 +719,7 @@ export function broadTree(add, x, z, tall, random, mats) {
     const end = [top[0] + Math.cos(a) * Math.sin(up) * len, top[1] + Math.cos(up) * len, top[2] + Math.sin(a) * Math.sin(up) * len];
     add.limb(top, end, 0.14, 0.07, mats.bark);
     leafClump(add, ...end, 2.0 + random() * 0.8, random, mats);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (trailTree ? 1 : 2); k++) {
       const b = a + (random() - 0.5) * 1.6, u = 0.5 + random() * 0.6, l = len * (0.45 + random() * 0.25);
       const mid = [(top[0] + end[0]) / 2, (top[1] + end[1]) / 2, (top[2] + end[2]) / 2];
       const tip = [mid[0] + Math.cos(b) * Math.sin(u) * l, mid[1] + Math.cos(u) * l, mid[2] + Math.sin(b) * Math.sin(u) * l];
