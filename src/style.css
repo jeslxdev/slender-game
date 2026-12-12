@@ -378,6 +378,7 @@ h1 span {
   border-right: 1px solid;
 }
 .dossier {
+  position: relative;
   background: var(--panel);
   border-left: 1px solid #403f31;
   padding: clamp(24px, 2.7vw, 48px);
@@ -899,64 +900,234 @@ body.playing {
   color: #deded0;
 }
 
+/* Painel "Jogar em grupo": cobre o dossiê com rolagem própria. */
 .coop {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(20px, 2.2vw, 36px);
+  overflow-y: auto;
+  background: var(--panel);
   font-size: 12px;
   color: #b9baad;
 }
-.coop input {
+.coop[hidden],
+.coop-field[hidden],
+#coop-browse[hidden],
+#coop-room[hidden] {
+  display: none;
+}
+.coop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.coop-head h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 30px;
+  color: var(--pale);
+  letter-spacing: 0.01em;
+}
+.coop small {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.coop input:not([type="checkbox"]) {
   background: #15160f;
   border: 1px solid #49493b;
   color: #deded0;
   font: inherit;
-  padding: 8px 10px;
+  padding: 9px 10px;
   min-width: 0;
+  width: 100%;
+}
+.coop input:focus-visible {
+  outline: 1px solid var(--gold);
 }
 .coop button {
   border: 1px solid #49493b;
   background: #23241c;
   color: #deded0;
   font: inherit;
-  padding: 8px 10px;
+  padding: 9px 10px;
   cursor: pointer;
+}
+.coop button:hover:not(:disabled) {
+  border-color: #77765e;
 }
 .coop button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+.coop .primary {
+  border: 0;
+  background: var(--gold);
+  color: #18190f;
+  font-weight: 700;
+  min-height: 42px;
+  padding: 10px 14px;
+  gap: 0.3em;
+}
+.coop .coop-x,
+.coop .coop-link {
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  color: var(--muted);
+}
+.coop .coop-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.coop .coop-x:hover,
+.coop .coop-link:hover {
+  color: var(--pale);
+}
+.coop .coop-link.danger:hover {
+  color: #e08a7a;
+}
+.coop-field {
+  display: grid;
+  gap: 6px;
+}
+#coop-browse,
+#coop-room {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.coop-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+.coop-list,
+.coop-players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.coop-list li,
+.coop-players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #15160f;
+  border: 1px solid #2f3027;
+}
+.coop-list .info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.coop-list .info b {
+  color: var(--pale);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coop-list .info span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.coop-list .seats {
+  font-family: var(--mono);
+  color: var(--gold);
+}
+.coop-list .seats.full {
+  color: var(--muted);
+}
+.coop-list li.empty {
+  justify-content: center;
+  color: var(--muted);
+  border-style: dashed;
+  background: none;
+  padding: 14px;
+  text-align: center;
+}
+.coop-create {
+  display: grid;
+  gap: 8px;
+}
+.coop-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.coop-check input {
+  accent-color: var(--gold);
+}
 .coop-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto;
   gap: 6px;
 }
 #coop-code {
   text-transform: uppercase;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.25em;
   text-align: center;
 }
-#coop-room {
-  display: grid;
-  gap: 8px;
-}
-#coop-room[hidden] {
-  display: none;
+.coop-roomhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
 }
 .coop-code strong {
   color: var(--gold);
-  font-size: 20px;
+  font-size: 22px;
   letter-spacing: 0.25em;
   margin-left: 6px;
 }
-#coop-players {
-  margin: 0;
-  padding-left: 18px;
-  line-height: 1.7;
+.coop-players li .tag {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
 }
-#coop-status:empty,
-#coop-wait:empty {
+.coop-players li.slot {
+  border-style: dashed;
+  background: none;
+  color: #6f705f;
+}
+.coop-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.coop-modes button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.coop-modes button span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.coop-modes button[aria-checked="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.coop-status:empty,
+.coop-hint:empty {
   display: none;
+}
+.coop-status {
+  color: #e0b07a;
 }
 
 .using-pad button:focus {

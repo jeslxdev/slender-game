@@ -8,6 +8,8 @@ const HOST = process.env.HOST || "127.0.0.1";
 const MAX_PLAYERS = 4;
 const MAPS = new Set(["nivel0", "mercado", "floresta", "nevasca", "garagem"]);
 const rooms = new Map();
+// Quem está no menu, fora de sala, e pediu a lista de salas.
+const watchers = new Set();
 let nextId = 1;
 
 const clean = (name) =>
@@ -28,7 +30,33 @@ function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
+function summary() {
+  return [...rooms.values()]
+    .filter((r) => r.public)
+    .map((r) => ({
+      code: r.code,
+      name: r.players.get(r.host)?.name || "Sala",
+      map: r.map,
+      mode: r.mode,
+      players: r.players.size,
+      max: MAX_PLAYERS,
+      started: r.started,
+    }));
+}
+
+let listTimer = null;
+function publish() {
+  // Agrupa mudanças próximas num só envio.
+  if (listTimer) return;
+  listTimer = setTimeout(() => {
+    listTimer = null;
+    const msg = { t: "list", rooms: summary() };
+    for (const ws of watchers) send(ws, msg);
+  }, 150);
+}
+
 function announce(room) {
+  publish();
   const players = [...room.players.values()].map((p) => ({ id: p.id, name: p.name }));
   for (const p of room.players.values())
     send(p.ws, {
@@ -39,6 +67,8 @@ function announce(room) {
       map: room.map,
       mode: room.mode,
       started: room.started,
+      public: room.public,
+      max: MAX_PLAYERS,
       players,
     });
 }
@@ -50,6 +80,7 @@ function leave(ws) {
   ws.room = null;
   if (!room.players.size) {
     rooms.delete(room.code);
+    publish();
     return;
   }
   if (room.host === ws.id) room.host = room.players.keys().next().value;
@@ -82,12 +113,19 @@ wss.on("connection", (ws) => {
         map: MAPS.has(msg.map) ? msg.map : "nivel0",
         started: false,
         mode: "coop",
+        public: msg.public !== false,
         players: new Map(),
       };
       rooms.set(room.code, room);
       room.players.set(ws.id, { id: ws.id, name: clean(msg.name), ws });
       ws.room = room.code;
+      watchers.delete(ws);
       announce(room);
+    } else if (msg.t === "list") {
+      watchers.add(ws);
+      send(ws, { t: "list", rooms: summary() });
+    } else if (msg.t === "unlist") {
+      watchers.delete(ws);
     } else if (msg.t === "join") {
       const room = rooms.get(String(msg.code || "").toUpperCase());
       if (!room) return send(ws, { t: "error", reason: "Sala não encontrada." });
@@ -96,6 +134,7 @@ wss.on("connection", (ws) => {
       leave(ws);
       room.players.set(ws.id, { id: ws.id, name: clean(msg.name), ws });
       ws.room = room.code;
+      watchers.delete(ws);
       announce(room);
     } else if (msg.t === "start" || msg.t === "lobby") {
       const room = rooms.get(ws.room);
@@ -121,9 +160,17 @@ wss.on("connection", (ws) => {
       const data = JSON.stringify({ t: "msg", from: ws.id, data: msg.data });
       for (const p of room.players.values())
         if (p.id !== ws.id && p.ws.readyState === p.ws.OPEN) p.ws.send(data);
+    } else if (msg.t === "visibility") {
+      const room = rooms.get(ws.room);
+      if (!room || room.host !== ws.id) return;
+      room.public = !!msg.public;
+      announce(room);
     } else if (msg.t === "leave") leave(ws);
   });
-  ws.on("close", () => leave(ws));
+  ws.on("close", () => {
+    watchers.delete(ws);
+    leave(ws);
+  });
 });
 
 setInterval(() => {
