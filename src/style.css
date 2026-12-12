@@ -856,3 +856,63 @@ body.playing {
 .maps button:focus-visible {
   color: #deded0;
 }
+
+.coop {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #b9baad;
+}
+.coop input {
+  background: #15160f;
+  border: 1px solid #49493b;
+  color: #deded0;
+  font: inherit;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.coop button {
+  border: 1px solid #49493b;
+  background: #23241c;
+  color: #deded0;
+  font: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.coop button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.coop-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px;
+}
+#coop-code {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+#coop-room {
+  display: grid;
+  gap: 8px;
+}
+#coop-room[hidden] {
+  display: none;
+}
+.coop-code strong {
+  color: var(--gold);
+  font-size: 20px;
+  letter-spacing: 0.25em;
+  margin-left: 6px;
+}
+#coop-players {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+#coop-status:empty,
+#coop-wait:empty {
+  display: none;
+}

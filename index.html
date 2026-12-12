@@ -76,6 +76,25 @@
             <button class="controls-link" id="show-controls">
               <i data-icon="keyboard"></i> Ver controles
             </button>
+            <button class="controls-link" id="coop-open">
+              <i data-icon="play"></i> Jogar em grupo (2 a 4)
+            </button>
+            <div class="coop" id="coop-panel" hidden>
+              <input id="coop-name" maxlength="16" placeholder="Seu nome" autocomplete="nickname" />
+              <div class="coop-row" id="coop-join-row">
+                <button type="button" id="coop-create">Criar sala</button>
+                <input id="coop-code" maxlength="4" placeholder="CÓDIGO" autocomplete="off" />
+                <button type="button" id="coop-join">Entrar</button>
+              </div>
+              <div id="coop-room" hidden>
+                <div class="coop-code">SALA <strong id="coop-code-label"></strong></div>
+                <ul id="coop-players"></ul>
+                <button class="primary" type="button" id="coop-start">Começar partida</button>
+                <small id="coop-wait"></small>
+                <button type="button" id="coop-leave">Sair da sala</button>
+              </div>
+              <small id="coop-status" role="status"></small>
+            </div>
           </aside>
         </div>
         <div class="under">

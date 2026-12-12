@@ -1,6 +1,8 @@
 import "./style.css";
 import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
+import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
+import { createPeers } from "./peers.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
@@ -169,6 +171,16 @@ $("maps").replaceChildren(
     return b;
   }),
 );
+setupLobby();
+net.onStart = () => start();
+net.onLeft = () => {
+  if (session?.coop && (mode === "playing" || mode === "paused"))
+    note("Conexão com a sala perdida. Continuando sozinho.", 5);
+  if (session) session.coop = false;
+};
+net.onMessage = (from, data) => remoteMessage(from, data);
+let peers = null;
+const peerList = () => (peers ||= createPeers(world.enemy.parent));
 trackVisit();
 function show(kind, title, html, actions) {
   dialogKind = kind;
@@ -316,7 +328,14 @@ function start() {
     path: [],
     gaze: 0,
     grace: 0,
+    // Modo em grupo: quem é o anfitrião simula o Slender e as quedas de luz.
+    coop: net.active,
+    dead: false,
+    remote: new Map(),
+    netClock: 0,
+    netEnemy: null,
   };
+  if (peers) peers.clear();
   world.notes.forEach((m) => (m.visible = true));
   world.batteries.forEach((b) => (b.visible = true));
   world.setPower(true);
@@ -347,6 +366,34 @@ function start() {
 $("start").onclick = start;
 function pause() {
   if (mode !== "playing") return;
+  if (session?.coop) {
+    // Em grupo a partida não para: só abre o menu por cima.
+    clearInput();
+    unlock();
+    if (dialog.open) return;
+    show(
+      "pause",
+      "Partida em grupo",
+      "<p>A partida continua para os outros jogadores enquanto este menu estiver aberto.</p>",
+      [
+        [
+          "Voltar ao jogo",
+          () => {
+            dialog.close();
+            lock();
+          },
+        ],
+        [
+          "Sair da sala",
+          () => {
+            leaveRoom();
+            menu();
+          },
+        ],
+      ],
+    );
+    return;
+  }
   mode = "paused";
   cancelAnimationFrame(raf);
   clearInput();
@@ -376,6 +423,8 @@ function resume() {
 function menu() {
   if (mode === "playing" || mode === "paused")
     trackEnd("abandoned", session.pages.size, session.time);
+  if (session?.coop) backToLobby();
+  if (peers) peers.clear();
   mode = "menu";
   cancelAnimationFrame(raf);
   unlock();
@@ -393,7 +442,40 @@ function menu() {
   archive();
   $("start").focus();
 }
-function finish(win) {
+function finish(win, reason = "") {
+  if (mode === "ended") return;
+  if (session.coop && net.active) {
+    mode = "ended";
+    trackEnd(win ? "escaped" : "captured", session.pages.size, session.time);
+    cancelAnimationFrame(raf);
+    unlock();
+    sound.level(false);
+    clearInput();
+    show(
+      "result",
+      win ? "O grupo escapou" : "Sinal perdido",
+      "<p>" +
+        (win
+          ? reason || "Alguém do grupo abriu a porta de saída."
+          : "A figura alcançou todo o grupo.") +
+        '</p><div class="keyrow">Páginas recuperadas<kbd>' +
+        session.pages.size +
+        ' / 8</kbd></div><div class="keyrow">Tempo de exploração<kbd>' +
+        stamp(session.time) +
+        "</kbd></div>",
+      [
+        ["Voltar à sala", menu],
+        [
+          "Sair da sala",
+          () => {
+            leaveRoom();
+            menu();
+          },
+        ],
+      ],
+    );
+    return;
+  }
   mode = "ended";
   trackEnd(win ? "escaped" : "captured", session.pages.size, session.time);
   cancelAnimationFrame(raf);
@@ -499,6 +581,7 @@ function lampLabel() {
     "%";
 }
 function light() {
+  if (session.dead) return;
   if (!session.light && session.battery <= 0) {
     note("Sem pilhas. Procure outras pelo mapa.", 3);
     return;
@@ -532,11 +615,27 @@ document.addEventListener("keyup", (e) => keys.delete(e.code));
 function tile(x, z) {
   return [Math.floor(x / TILE), Math.floor(z / TILE)];
 }
-function relocate() {
+// O alvo do Slender: o jogador vivo mais próximo (só o anfitrião decide).
+function quarry() {
+  const s = session,
+    options = [];
+  if (!s.dead) options.push({ id: "me", x: s.x, z: s.z });
+  for (const [id, p] of s.remote)
+    if (p.alive !== false) options.push({ id, x: p.x, z: p.z, look: p.look });
+  let best = null,
+    bestD = Infinity;
+  for (const o of options) {
+    const d = Math.hypot(o.x - s.enemyX, o.z - s.enemyZ);
+    if (d < bestD) (bestD = d), (best = o);
+  }
+  return best;
+}
+function relocate(prey = quarry()) {
   const s = session;
-  const nearby = pursuitTiles(tile(s.x, s.z), s.pages.size);
+  if (!prey) return;
+  const nearby = pursuitTiles(tile(prey.x, prey.z), s.pages.size);
   const hidden = nearby.filter(
-    ([x, z]) => !s.physics.clearSight(s.x, s.z, center(x), center(z)),
+    ([x, z]) => !s.physics.clearSight(prey.x, prey.z, center(x), center(z)),
   );
   const choices = hidden.length ? hidden : nearby;
   const [x, z] = choices[Math.floor(Math.random() * choices.length)];
@@ -551,18 +650,25 @@ function relocate() {
 function chase(dt) {
   const s = session;
   if (!s.hunt) return;
+  const prey = quarry();
+  if (!prey) return;
   const e = world.enemy,
-    dx = s.x - s.enemyX,
-    dz = s.z - s.enemyZ,
+    dx = prey.x - s.enemyX,
+    dz = prey.z - s.enemyZ,
     d = Math.hypot(dx, dz);
-  const inSight = d < 14 && s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+  const inSight =
+    d < 14 && s.physics.clearSight(prey.x, prey.z, s.enemyX, s.enemyZ);
   const proximity = Math.min(1, Math.max(0, (14 - d) / 13));
   const target =
     proximity * proximity * (3 - 2 * proximity) * (inSight ? 1 : 0.28);
   const response = target > s.interference ? 7 : 3.5;
   s.interference += (target - s.interference) * (1 - Math.exp(-response * dt));
   const watching =
-    s.light && world.illuminates(s.enemyX, 2.23, s.enemyZ) && inSight;
+    (!s.dead &&
+      s.light &&
+      world.illuminates(s.enemyX, 2.23, s.enemyZ) &&
+      s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ)) ||
+    [...s.remote.values()].some((p) => p.alive !== false && p.look);
   let targetVX = 0,
     targetVZ = 0;
   s.gaze = watching ? s.gaze + dt : 0;
@@ -580,28 +686,20 @@ function chase(dt) {
     relocate();
     sound.tone(74, 0.4, 0.24);
     note("A figura recuou.", 2);
+  } else if (d < 0.75 && s.grace <= 0 && inSight && prey.id !== "me") {
+    s.remote.get(prey.id).alive = false;
+    net.send({ k: "caught", id: prey.id });
+    relocate();
   } else if (d < 0.75 && s.grace <= 0 && inSight) {
-    mode = "captured";
-    cancelAnimationFrame(raf);
-    clearInput();
-    unlock();
-    game.inert = true;
-    game.classList.add("captured");
-    e.visible = true;
-    e.position.set(s.enemyX, 0, s.enemyZ);
-    e.lookAt(s.x, 0, s.z);
-    world.avatar.root.visible = false;
-    playCapture(world, game, sound, s.interference, s.time, () =>
-      finish(false),
-    );
+    captured();
     return;
   } else if (!watching && s.grace <= 0) {
     const et = tile(s.enemyX, s.enemyZ),
-      pt = tile(s.x, s.z);
+      pt = tile(prey.x, prey.z);
     if (!s.path.length) s.path = pathBetween(et, pt).slice(0, 1);
     let target = s.path[0]?.map(center);
     if (et[0] === pt[0] && et[1] === pt[1]) {
-      target = [s.x, s.z];
+      target = [prey.x, prey.z];
       s.path = [];
     }
     if (target) {
@@ -620,6 +718,120 @@ function chase(dt) {
   }
   drive(s.physics.enemy, targetVX, targetVZ, 28);
   e.visible = true;
+}
+function captured() {
+  const s = session,
+    e = world.enemy;
+  {
+    mode = "captured";
+    cancelAnimationFrame(raf);
+    clearInput();
+    unlock();
+    game.inert = true;
+    game.classList.add("captured");
+    e.visible = true;
+    e.position.set(s.enemyX, 0, s.enemyZ);
+    e.lookAt(s.x, 0, s.z);
+    world.avatar.root.visible = false;
+    playCapture(world, game, sound, s.interference, s.time, () => {
+      if (!s.coop || !net.active) return finish(false);
+      // Em grupo, quem é pego fica assistindo até o fim da partida.
+      s.dead = true;
+      s.light = false;
+      game.classList.remove("captured", "blackout");
+      game.inert = false;
+      world.camera.fov = 68;
+      world.camera.updateProjectionMatrix();
+      mode = "playing";
+      net.send({ k: "p", x: s.x, z: s.z, yaw: s.yaw, light: false, alive: false });
+      note("Você foi pego. Fique olhando enquanto o grupo tenta escapar.", 6);
+      lock();
+      run();
+    });
+  }
+}
+// Quem não é anfitrião só acompanha a posição do Slender recebida pela rede.
+function follow() {
+  const s = session,
+    n = s.netEnemy,
+    body = s.physics.enemy;
+  if (!n) return;
+  world.enemy.visible = n.hunt;
+  s.hunt = n.hunt;
+  const k = 0.25;
+  body.position.x += (n.x - body.position.x) * k;
+  body.position.z += (n.z - body.position.z) * k;
+  body.velocity.set(0, body.velocity.y, 0);
+}
+function netTick(dt) {
+  const s = session;
+  if (!s.coop || !net.active) return;
+  if (peers) peers.animate(dt);
+  s.netClock += dt;
+  if (s.netClock < 0.1) return;
+  s.netClock = 0;
+  const look =
+    !s.dead &&
+    s.light &&
+    world.illuminates(s.enemyX, 2.23, s.enemyZ) &&
+    s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+  net.send({
+    k: "p",
+    x: s.x,
+    z: s.z,
+    yaw: s.yaw,
+    light: s.light && !s.dead,
+    look,
+    alive: !s.dead,
+  });
+  if (net.host) {
+    net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size });
+    const alive = !s.dead || [...s.remote.values()].some((p) => p.alive !== false);
+    if (!alive) {
+      net.send({ k: "lost" });
+      finish(false);
+    }
+  }
+}
+function setPower(on, next) {
+  const s = session;
+  s.power = on;
+  s.repair = 0;
+  world.setPower(on);
+  if (on) {
+    if (next !== undefined) s.nextOutage = next;
+    sound.tone(320, 0.3, 0.16);
+    note("Energia restabelecida.", 3);
+  } else {
+    sound.tone(46, 1.2, 0.3);
+    note("A luz caiu. Encontre o quadro de energia e religue.", 5);
+  }
+}
+function remoteMessage(from, data) {
+  const s = session;
+  if (!s || !s.coop || (mode !== "playing" && mode !== "paused" && mode !== "captured")) return;
+  const info = net.room?.players.find((p) => p.id === from);
+  const index = net.room ? net.room.players.findIndex((p) => p.id === from) : 0;
+  if (data.k === "left") {
+    s.remote.delete(from);
+    peerList().remove(from);
+    note((info?.name || "Um jogador") + " saiu da partida.", 3);
+  } else if (data.k === "p") {
+    const was = s.remote.get(from);
+    s.remote.set(from, { ...data });
+    peerList().update(from, index, info?.name || "Jogador", data);
+    if (was && was.alive !== false && data.alive === false)
+      note((info?.name || "Um jogador") + " foi pego.", 4);
+  } else if (data.k === "w" && !net.host) s.netEnemy = data;
+  else if (data.k === "page") collectPage(data.id, false, info?.name);
+  else if (data.k === "bat") {
+    s.batteries.add(data.i);
+    world.batteries[data.i].visible = false;
+  } else if (data.k === "power") {
+    if (data.on !== s.power) setPower(data.on, data.next);
+  } else if (data.k === "caught" && data.id === net.you && !s.dead) captured();
+  else if (data.k === "win") finish(true, (info?.name || "Alguém") + " abriu a porta de saída.");
+  else if (data.k === "lost") finish(false);
 }
 function targeting() {
   const s = session,
@@ -665,7 +877,7 @@ function targeting() {
           : "Recolher página");
 }
 function interact() {
-  if (mode !== "playing") return;
+  if (mode !== "playing" || session.dead) return;
   targeting();
   const s = session;
   if (near === null) return;
@@ -674,12 +886,9 @@ function interact() {
     s.repair = Math.min(1, s.repair + 0.34);
     sound.tone(140, 0.09, 0.2);
     if (s.repair >= 1) {
-      s.power = true;
-      s.repair = 0;
-      s.nextOutage = s.time + 75 + Math.random() * 45 - s.pages.size * 4;
-      world.setPower(true);
-      sound.tone(320, 0.3, 0.16);
-      note("Energia restabelecida.", 3);
+      const next = s.time + 75 + Math.random() * 45 - s.pages.size * 4;
+      setPower(true, next);
+      if (s.coop) net.send({ k: "power", on: true, next });
     } else note("A alavanca emperra… puxe de novo.", 2);
     targeting();
     return;
@@ -689,14 +898,17 @@ function interact() {
       note("A porta é elétrica. Religue o quadro de energia.", 3);
       return;
     }
-    if (s.pages.size === 8) finish(true);
-    else note("Porta trancada • " + s.pages.size + " / 8 páginas");
+    if (s.pages.size === 8) {
+      if (s.coop) net.send({ k: "win" });
+      finish(true, "Você abriu a porta de saída.");
+    } else note("Porta trancada • " + s.pages.size + " / 8 páginas");
     return;
   }
   if (String(near).startsWith("bat-")) {
     const i = Number(near.slice(4));
     s.batteries.add(i);
     world.batteries[i].visible = false;
+    if (s.coop) net.send({ k: "bat", i });
     s.battery = Math.min(1, s.battery + 0.6);
     sound.tone(880, 0.08, 0.12);
     note("Pilhas trocadas • lanterna " + Math.ceil(s.battery * 100) + "%", 3);
@@ -704,7 +916,12 @@ function interact() {
     targeting();
     return;
   }
-  const id = near;
+  collectPage(near, true);
+}
+function collectPage(id, mine, who) {
+  const s = session;
+  if (s.pages.has(id)) return;
+  if (mine && s.coop) net.send({ k: "page", id });
   s.pages.add(id);
   trackPage(s.pages.size, s.time);
   world.notes[id].visible = false;
@@ -714,9 +931,10 @@ function interact() {
   counter();
   sound.tone(530, 0.18, 0.19);
   if (s.pages.size === 2 && s.nextOutage === Infinity) s.nextOutage = s.time + 8;
+  if (!mine) note((who || "Alguém") + " recuperou uma página.", 3);
   if (!s.hunt) {
     s.hunt = true;
-    relocate();
+    if (!s.coop || net.host) relocate();
     note(
       "Página recuperada. Se a figura se aproximar, ilumine o rosto dela.",
       6,
@@ -736,12 +954,9 @@ function update(dt) {
   const s = session;
   s.time += dt;
   trackTick(s.time);
-  if (s.power && s.time > s.nextOutage) {
-    s.power = false;
-    s.repair = 0;
-    world.setPower(false);
-    sound.tone(46, 1.2, 0.3);
-    note("A luz caiu. Encontre o quadro de energia e religue.", 5);
+  if (s.power && s.time > s.nextOutage && (!s.coop || net.host)) {
+    setPower(false);
+    if (s.coop) net.send({ k: "power", on: false });
   }
   if (s.light) {
     const before = Math.ceil(s.battery * 100);
@@ -756,11 +971,14 @@ function update(dt) {
     ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) *
     dt *
     1.9;
-  const f =
-    Number(keys.has("KeyW") || keys.has("ArrowUp")) -
+  const f = s.dead
+    ? 0
+    : Number(keys.has("KeyW") || keys.has("ArrowUp")) -
     Number(keys.has("KeyS") || keys.has("ArrowDown")) -
     touch.y;
-  const r = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x,
+  const r = s.dead
+      ? 0
+      : Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x,
     len = Math.max(1, Math.hypot(f, r));
   const moving = Math.abs(f) + Math.abs(r) > 0.05,
     running =
@@ -771,9 +989,11 @@ function update(dt) {
   const vz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
   const traction = grounded(physics, player) ? 1 : 0.22;
   drive(player, vx, vz, (moving ? 18 : 26) * traction);
-  chase(dt);
+  if (!s.coop || net.host) chase(dt);
+  else follow();
   if (mode !== "playing") return;
   physics.step(dt);
+  netTick(dt);
   s.x = player.position.x;
   s.z = player.position.z;
   const travel = Math.hypot(

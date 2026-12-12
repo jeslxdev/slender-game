@@ -1,0 +1,9 @@
+{
+  "name": "slender-rooms",
+  "private": true,
+  "type": "module",
+  "main": "rooms.mjs",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

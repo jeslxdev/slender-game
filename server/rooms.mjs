@@ -1,0 +1,138 @@
+// Servidor de salas do modo cooperativo. Só repassa mensagens entre os
+// jogadores da mesma sala; quem manda no Slender e nas quedas de energia é o
+// anfitrião (o primeiro da sala, ou o seguinte se ele sair).
+import { WebSocketServer } from "ws";
+
+const PORT = Number(process.env.PORT || 5192);
+const HOST = process.env.HOST || "127.0.0.1";
+const MAX_PLAYERS = 4;
+const MAPS = new Set(["nivel0", "mercado", "floresta", "nevasca", "garagem"]);
+const rooms = new Map();
+let nextId = 1;
+
+const clean = (name) =>
+  String(name || "")
+    .replace(/[^\p{L}\p{N} _.-]/gu, "")
+    .trim()
+    .slice(0, 16) || "Jogador";
+
+function code() {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let c;
+  do c = Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+  while (rooms.has(c));
+  return c;
+}
+
+function send(ws, msg) {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+
+function announce(room) {
+  const players = [...room.players.values()].map((p) => ({ id: p.id, name: p.name }));
+  for (const p of room.players.values())
+    send(p.ws, {
+      t: "room",
+      code: room.code,
+      you: p.id,
+      host: room.host,
+      map: room.map,
+      started: room.started,
+      players,
+    });
+}
+
+function leave(ws) {
+  const room = rooms.get(ws.room);
+  if (!room) return;
+  room.players.delete(ws.id);
+  ws.room = null;
+  if (!room.players.size) {
+    rooms.delete(room.code);
+    return;
+  }
+  if (room.host === ws.id) room.host = room.players.keys().next().value;
+  for (const p of room.players.values()) send(p.ws, { t: "left", id: ws.id });
+  announce(room);
+}
+
+const wss = new WebSocketServer({ host: HOST, port: PORT, maxPayload: 4096 });
+
+wss.on("connection", (ws) => {
+  ws.id = nextId++;
+  ws.alive = true;
+  ws.budget = 60;
+  ws.on("pong", () => (ws.alive = true));
+  ws.on("message", (raw) => {
+    // Limite simples: até 60 mensagens por segundo por jogador.
+    if (--ws.budget < 0) return;
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object") return;
+    if (msg.t === "create") {
+      leave(ws);
+      const room = {
+        code: code(),
+        host: ws.id,
+        map: MAPS.has(msg.map) ? msg.map : "nivel0",
+        started: false,
+        players: new Map(),
+      };
+      rooms.set(room.code, room);
+      room.players.set(ws.id, { id: ws.id, name: clean(msg.name), ws });
+      ws.room = room.code;
+      announce(room);
+    } else if (msg.t === "join") {
+      const room = rooms.get(String(msg.code || "").toUpperCase());
+      if (!room) return send(ws, { t: "error", reason: "Sala não encontrada." });
+      if (room.started) return send(ws, { t: "error", reason: "A partida dessa sala já começou." });
+      if (room.players.size >= MAX_PLAYERS) return send(ws, { t: "error", reason: "A sala está cheia." });
+      leave(ws);
+      room.players.set(ws.id, { id: ws.id, name: clean(msg.name), ws });
+      ws.room = room.code;
+      announce(room);
+    } else if (msg.t === "start" || msg.t === "lobby") {
+      const room = rooms.get(ws.room);
+      if (!room || room.host !== ws.id) return;
+      room.started = msg.t === "start";
+      if (room.started)
+        for (const p of room.players.values()) send(p.ws, { t: "start", seed: Date.now() });
+      announce(room);
+    } else if (msg.t === "map") {
+      const room = rooms.get(ws.room);
+      if (!room || room.host !== ws.id || room.started || !MAPS.has(msg.map)) return;
+      room.map = msg.map;
+      announce(room);
+    } else if (msg.t === "msg") {
+      const room = rooms.get(ws.room);
+      if (!room) return;
+      const data = JSON.stringify({ t: "msg", from: ws.id, data: msg.data });
+      for (const p of room.players.values())
+        if (p.id !== ws.id && p.ws.readyState === p.ws.OPEN) p.ws.send(data);
+    } else if (msg.t === "leave") leave(ws);
+  });
+  ws.on("close", () => leave(ws));
+});
+
+setInterval(() => {
+  for (const ws of wss.clients) {
+    ws.budget = 60;
+  }
+}, 1000);
+
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) {
+      ws.terminate();
+      continue;
+    }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 15000);
+
+console.log("salas do slender em " + HOST + ":" + PORT);
