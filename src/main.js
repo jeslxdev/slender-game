@@ -394,7 +394,9 @@ function start() {
       ? "Você é o Slender. Pegue todos antes que escapem. [Q] salta para perto de alguém."
       : session.hunted
         ? "O Slender é outro jogador. Recupere as páginas e use a lanterna para atordoá-lo."
-        : "Recupere as 8 páginas e volte à porta de saída.",
+        : HIGHWAY
+          ? "Recupere as 8 páginas, abasteça a viatura e fuja pela rodovia."
+          : "Recupere as 8 páginas e volte à porta de saída.",
     6,
   );
   run();
@@ -1135,14 +1137,14 @@ function interact() {
     return;
   }
   if (near === "exit") {
-    if (!s.power) {
+    if (!s.power && !HIGHWAY) {
       note("A porta é elétrica. Religue o quadro de energia.", 3);
       return;
     }
     if (s.pages.size === 8) {
       if (s.coop) net.send({ k: "win" });
-      finish(true, "Você abriu a porta de saída.");
-    } else note("Porta trancada • " + s.pages.size + " / 8 páginas");
+      finish(true, HIGHWAY ? "Você fugiu na viatura." : "Você abriu a porta de saída.");
+    } else note((HIGHWAY ? "Ainda faltam páginas • " : "Porta trancada • ") + s.pages.size + " / 8 páginas");
     return;
   }
   if (String(near).startsWith("bat-")) {

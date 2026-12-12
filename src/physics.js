@@ -1,3 +1,4 @@
+import { woodland, landmarks } from "./highway.js";
 import { MAP } from "./maps.js";
 import { entrances, panelWidth, sedan } from "./roadside.js";
 import {
@@ -72,11 +73,22 @@ export function createPhysics() {
     function block(x, z, width, depth, height) {
       return obstacle(new Box(new Vec3(width / 2, height / 2, depth / 2)), x, height / 2, z);
     }
+    // Agrupa troncos próximos para evitar pares entre centenas de corpos estáticos.
+    const groves = new Map();
+    for (const { x, z } of woodland(PLAN, center)) {
+      const a = Math.floor(x / 16) * 16 + 8, b = Math.floor(z / 16) * 16 + 8;
+      const key = a + "," + b;
+      if (!groves.has(key)) groves.set(key, obstacle(undefined, a, 2, b));
+      groves.get(key).addShape(new Cylinder(0.19, 0.29, 4, 8), new Vec3(x - a, 0, z - b));
+    }
+    for (const [x, z, , width, depth, height] of landmarks)
+      block(center(x), center(z), width, depth, height);
     PLAN.forEach((row, z) => [...row].forEach((tile, x) => {
       const a = center(x), b = center(z);
       if (tile === "C") {
         block(a, b, sedan.length, sedan.width, 0.95);
-        block(a - 0.18, b, 2.48, 1.65, sedan.height);
+        const wagon = x % 2 === 0;
+        block(a - (wagon ? 0.43 : 0.18), b, wagon ? 3.18 : 2.68, 1.65, sedan.height);
       }
       if (tile === "A") block(a, b, 1.62, TILE, 1.95);
       if (tile === "K") block(a, b, TILE, 1.42, 1.08);
@@ -98,11 +110,11 @@ export function createPhysics() {
     }
   }
   for (const p of boards) {
-    obstacle(new Box(new Vec3(0.475, 0.425, 0.034)), p.x, 1.45, p.z - 0.04);
+    obstacle(new Box(new Vec3(0.475, 0.425, 0.034)), p.x, 1.45, p.z - 0.04 * Math.cos(p.yaw));
     for (const side of [-1, 1]) {
       const x = p.x + side * 0.38;
-      obstacle(new Box(new Vec3(0.019, 0.525, 0.02)), x, 0.525, p.z - 0.05);
-      obstacle(new Box(new Vec3(0.035, 0.0225, 0.19)), x, 0.0225, p.z - 0.05);
+      obstacle(new Box(new Vec3(0.019, 0.525, 0.02)), x, 0.525, p.z - 0.05 * Math.cos(p.yaw));
+      obstacle(new Box(new Vec3(0.035, 0.0225, 0.19)), x, 0.0225, p.z - 0.05 * Math.cos(p.yaw));
     }
   }
   function capsule(radius, height, mass) {

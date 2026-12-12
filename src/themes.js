@@ -1,3 +1,4 @@
+import { woodland, trail, drawLandmarks } from "./highway.js";
 import { sedan } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
@@ -5,19 +6,33 @@ import { sedan } from "./roadside.js";
 // Ponto na base da parede, do lado do caminho, deslocado d metros.
 const base = (add, x, z, side, d = 1.95) => [add.center(x) + side[0] * d, add.center(z) + side[1] * d];
 
-function highwayCar(add, x, z, body, m) {
+function highwayCar(add, x, z, body, m, wagon) {
   const { length, width, height } = sedan;
   const half = length / 2;
   const box = (w, h, d, dx, y, dz, material) =>
     add.box(w, h, d, x + dx, y, z + dz, material);
-  box(length, 0.54, width, 0, 0.62, 0, body);
-  box(length - 0.15, 0.13, width - 0.06, 0, 0.93, 0, body);
-  box(1.84, 0.43, 1.6, -0.18, 1.2, 0, m.glass);
-  box(1.87, 0.08, 1.64, -0.18, height - 0.04, 0, body);
+  const roofX = wagon ? -0.56 : -0.18, roofW = wagon ? 2.66 : 1.87;
+  const cabinX = wagon ? -0.43 : -0.18;
+  box(length - 0.3, 0.17, width - 0.24, 0, 0.31, 0, m.tire);
+  add.taper(x, 0.59, z, length - 0.12, 0.48, width - 0.08, length, width, 0, body);
+  add.taper(x, 0.9, z, length, 0.14, width, length - 0.26, width - 0.13, -0.025, body);
+  add.taper(x + cabinX, 1.195, z, wagon ? 3.18 : 2.68, 0.45, 1.7, roofW, 1.48, roofX - cabinX, m.glass);
+  add.taper(x + roofX, height - 0.035, z, roofW + 0.06, 0.07, 1.53, roofW - 0.09, 1.42, 0, body);
+  for (let i = 0; i < 4; i++)
+    box(0.025, 0.012, 0.88, half + 0.03, 0.65 + i * 0.047, 0, m.metal);
   for (const side of [-1, 1]) {
     const edge = side * half;
     // Vidros inclinados, para-choques, grade e placas.
-    add.tilt(0.57, 0.06, 1.61, x - 0.18 + side * 1.08, 1.21, z, m.glass, 0, 0, -side * 0.87);
+    const endX = cabinX + side * (wagon ? 1.59 : 1.34);
+    for (const face of [-1,1])
+      add.limb([x + endX, 0.97, z + face * 0.85], [x + roofX + side * roofW / 2, 1.42, z + face * 0.74], 0.052, 0.043, body);
+    if (wagon) {
+      box(2.32, 0.045, 0.055, roofX, 1.57, side * 0.61, m.metal);
+      for (const k of [-1,1]) box(0.09, 0.1, 0.055, roofX + k, 1.52, side * 0.61, m.tire);
+    }
+    add.tilt(0.105, 0.47, 0.035, x - 0.24, 1.195, z + side * 0.8, m.tire, -side * 0.24);
+    box(2.63, 0.028, 0.03, -0.18, 0.964, side * 0.86, m.metal);
+    add.limb([x + 1.15, 0.996, z + side * 0.7], [x + 1.07, 1.07, z + side * 0.1], 0.015, 0.014, m.tire);
     box(0.14, 0.16, width + 0.03, edge, 0.43, 0, m.tire);
     box(0.05, 0.22, 0.96, edge, 0.72, 0, m.tire);
     box(0.04, 0.13, 0.43, edge + side * 0.04, 0.67, 0, m.lineWhite);
@@ -29,9 +44,11 @@ function highwayCar(add, x, z, body, m) {
       add.cyl(0.21, 0.03, axle, 0.345, z + side * 0.995, m.metal, Math.PI / 2, 0, 12);
       add.cyl(0.09, 0.04, axle, 0.345, z + side * 1.01, m.pole, Math.PI / 2);
       box(0.17, 0.04, 0.035, end * 0.51 - 0.42, 0.84, side * 0.93, m.metal);
-      box(0.07, 0.47, 0.05, -0.18 + end * 0.89, 1.2, side * 0.8, body);
+      for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3;
+        add.cyl(0.034, 0.025, axle + 0.151 * Math.sin(angle), 0.345 + 0.151 * Math.cos(angle), z + side * 1.012, m.tire, Math.PI / 2);
+      }
     }
-    box(0.09, 0.46, 0.05, -0.24, 1.2, side * 0.8, body);
     box(0.16, 0.12, 0.26, 0.72, 1.02, side * 0.95, body);
     box(0.03, 0.09, 0.18, 0.635, 1.02, side * 0.97, m.metal);
     box(0.016, 0.49, 0.028, -0.24, 0.66, side * 0.92, m.tire);
@@ -81,11 +98,18 @@ export const THEMES = {
       if (z >= 3 && z <= 6) return "road";
       if (z >= 7 && z <= 11 && x >= 7 && x <= 19) return "lot";
       if (z >= 12 && z <= 19 && x >= 9 && x <= 17) return "vinyl";
-      return "floor";
+      return trail(x, z) ? "trail" : "floor";
     },
     indoor: (x, z) => z >= 12 && z <= 19 && x >= 9 && x <= 17,
     wallBucket: "store",
     surfaces: {
+      trail(g, w, h, { grain, random }) {
+        grain(g, w, h, [68, 54, 38], 38);
+        for (let i = 0; i < 190; i++) {
+          g.fillStyle = i % 2 ? "#31291d" : "#544931";
+          g.fillRect(random() * w, random() * h, 1 + random() * 5, 2);
+        }
+      },
       road(g, w, h, { grain, random }) {
         grain(g, w, h, [44, 45, 48], 26);
         for (let i = 0; i < 6; i++) {
@@ -195,6 +219,25 @@ export const THEMES = {
     // Peças desenhadas uma a uma: marquise, bombas, carros, prateleiras, letreiros.
     special(add, plan, mats, height, sign) {
       const c = add.center, T = 3.6;
+      drawLandmarks(add, mats, sign);
+      // A saída fica junto à grade dianteira da viatura.
+      const patrol = T - sedan.length / 2 - 0.08;
+      highwayCar(add, patrol, c(4), mats.lineWhite, mats, false);
+      add.box(0.34, 0.07, 1.3, patrol, 1.52, c(4), mats.tire);
+      for (const side of [-1, 1]) {
+        add.box(0.31, 0.14, 0.55, patrol, 1.62, c(4) + side * 0.34, side > 0 ? mats.pump : mats.prodC);
+        add.box(4.49, 0.17, 0.025, patrol, 0.73, c(4) + side * 0.92, mats.carBlue);
+      }
+      for (const { x, z, h, pine } of woodland(plan, c)) {
+        add.limb([x, 0, z], [x, h, z], 0.29, 0.05, mats.bark);
+        for (let i = 0; i < 3; i++) {
+          const a = h + i * 2.1, y = h * (0.48 + i * 0.14);
+          const dx = Math.cos(a), dz = Math.sin(a);
+          add.limb([x, y, z], [x + dx, y + 0.7, z + dz], 0.11, 0.04, mats.bark);
+          if (pine) add.cone(1.85 - i * 0.32, 3.7, x, y + 1.35, z, mats.bushDark, 8, a);
+          else leafClump(add, x + dx, y + 1.3, z + dz, 2.15, () => (Math.sin(a * 13) + 1) / 2, mats);
+        }
+      }
       const x0 = c(7) - T / 2, x1 = c(19) + T / 2, z0 = c(8) - T / 2, z1 = c(11) + T / 2;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       // Marquise do posto com faixa vermelha e luzes embutidas.
@@ -229,7 +272,7 @@ export const THEMES = {
             for (const [ex, ez] of [[-1.5, -1.1], [1.5, -1.1], [-1.5, 1.1], [1.5, 1.1]])
               add.cyl(0.11, 0.9, cx + ex, 0.45, cz + ez, mats.bollard, 0, 0, 8);
           } else if (v === "C") {
-            highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats);
+            highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats, x % 2 === 0);
           } else if (v === "A") {
             add.box(0.2, 1.92, T, cx, 0.96, cz, mats.shelf);
             const goods = [mats.prodA, mats.prodB, mats.prodC, mats.prodD];
@@ -271,8 +314,8 @@ export const THEMES = {
       // Telhado do mercado.
       add.box(c(18) - c(8) + T + 0.4, 0.35, c(19) - c(12) + T + 0.4, (c(8) + c(18)) / 2, height + 0.17, (c(12) + c(19)) / 2, mats.roof);
       // Faixas da rodovia.
-      for (let x = 0.6; x < 27 * T; x += 4) add.box(2.2, 0.02, 0.16, x, 0.012, 5 * T, mats.lineYellow);
-      for (const zz of [3 * T + 0.3, 7 * T - 0.3]) add.box(25 * T, 0.02, 0.14, 13.5 * T, 0.012, zz, mats.lineWhite);
+      for (let x = 0.6; x < (plan[0].length - 1) * T; x += 4) add.box(2.2, 0.02, 0.16, x, 0.012, 5 * T, mats.lineYellow);
+      for (const zz of [3 * T + 0.3, 7 * T - 0.3]) add.box((plan[0].length - 2) * T, 0.02, 0.14, plan[0].length * T / 2, 0.012, zz, mats.lineWhite);
       // Totem do posto e letreiro do mercado.
       add.box(0.3, 7, 0.3, c(6), 3.5, c(7), mats.pole);
       sign("POSTO 47", "#9b2a22", "#f2e6c8", c(6), 7.2, c(7) - 0.17, Math.PI, 2.8, 1.05);
@@ -578,7 +621,7 @@ export function broadTree(add, x, z, tall, random, mats) {
   }
 }
 
-export function pineTree(add, x, z, tall, random, mats, snowy) {
+export function pineTree(add, x, z, tall, random, mats, snowy, reach = 1, base = 0.22) {
   add.limb([x, 0, z], [x, tall, z], 0.24, 0.04, mats.bark);
   for (let k = 0; k < 3; k++) {
     const a = random() * Math.PI * 2;
@@ -587,8 +630,8 @@ export function pineTree(add, x, z, tall, random, mats, snowy) {
   const needle = snowy ? mats.needleSnow : mats.needle;
   const whorls = 7;
   for (let w = 0; w < whorls; w++) {
-    const y = tall * (0.22 + w * 0.105),
-      len = (1 - w / whorls) * 2.1 + 0.4,
+    const y = tall * (base + w * ((0.955 - base) / whorls)),
+      len = ((1 - w / whorls) * 2.1 + 0.4) * reach,
       droop = 0.35 - w * 0.03,
       n = 5,
       off = random() * Math.PI * 2;
@@ -619,18 +662,27 @@ export function thicket(add, x, z, random, mats, style, edges) {
     cz = add.center(z),
     count = edges.length ? 3 : 1;
   const snowy = style === "snow";
+  // Na rodovia os corredores têm um bloco de largura: as árvores recuam para o
+  // fundo do bloco, os galhos começam acima da cabeça e os arbustos ficam
+  // dentro da caixa, senão a mata fecha o caminho e tapa o posto.
+  const tidy = style === "broad";
+  const away = edges.reduce((a, [dx, dz]) => [a[0] - dx, a[1] - dz], [0, 0]);
+  const pull = Math.hypot(away[0], away[1]) || 1;
   for (let k = 0; k < count; k++) {
-    const tx = cx + (random() - 0.5) * 2.4,
-      tz = cz + (random() - 0.5) * 2.4,
+    const spread = tidy ? 1.2 : 2.4,
+      tx = cx + (random() - 0.5) * spread + (tidy ? (away[0] / pull) * 0.9 : 0),
+      tz = cz + (random() - 0.5) * spread + (tidy ? (away[1] / pull) * 0.9 : 0),
       tall = 6.5 + random() * 4,
       roll = random();
     if (snowy) roll < 0.85 ? pineTree(add, tx, tz, tall, random, mats, true) : deadTree(add, tx, tz, random, { deadwood: mats.ice }, tall * 0.8);
-    else if (style === "broad") roll < 0.8 ? broadTree(add, tx, tz, tall * 0.85, random, mats) : pineTree(add, tx, tz, tall, random, mats, false);
+    else if (tidy) roll < 0.8 ? broadTree(add, tx, tz, tall * 0.85, random, mats) : pineTree(add, tx, tz, tall, random, mats, false, 0.6, 0.42);
     else roll < 0.55 ? pineTree(add, tx, tz, tall, random, mats, false) : roll < 0.85 ? broadTree(add, tx, tz, tall * 0.8, random, mats) : deadTree(add, tx, tz, random, mats, tall * 0.8);
   }
   for (const [dx, dz] of edges)
     for (let k = -1; k <= 1; k++) {
       const along = k * 1.15 + (random() - 0.5) * 0.4;
-      bush(add, cx + dx * 1.45 + (dz ? along : 0), cz + dz * 1.45 + (dx ? along : 0), 0.6 + random() * 0.4, random, mats, snowy);
+      const r = tidy ? 0.4 + random() * 0.2 : 0.6 + random() * 0.4,
+        out = tidy ? 1.8 - r * 1.1 : 1.45; // 1.8 = meio bloco (TILE 3.6)
+      bush(add, cx + dx * out + (dz ? along : 0), cz + dz * out + (dx ? along : 0), r, random, mats, snowy);
     }
 }

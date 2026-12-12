@@ -1,3 +1,4 @@
+import { landmarks } from "./highway.js";
 // Mapas jogáveis. O Nível 0 é desenhado à mão; os outros saem de um gerador com
 // semente fixa, então o traçado é sempre o mesmo e sempre tem caminho até as
 // oito páginas e a saída.
@@ -84,7 +85,8 @@ const walled = (g, x, z) =>
   });
 
 /** Fecha o que não se alcança, escolhe saída, páginas e onde o Slender começa. */
-function finish(g, wanted, texts) {
+function finish(g, wanted, texts, sites) {
+  const H = g.length, W = g[0].length;
   g[wanted[1]][wanted[0]] = ".";
   // O ponto inicial é o mais próximo do pedido que tenha uma parede ao lado
   // para a porta de saída.
@@ -108,7 +110,7 @@ function finish(g, wanted, texts) {
     .map(([k, d]) => [...k.split(",").map(Number), d])
     .filter(([x, z, d]) => d >= 4 && walled(g, x, z));
   // Páginas espalhadas: cada nova é a mais distante das já escolhidas.
-  const pages = [candidates.reduce((a, b) => (b[2] > a[2] ? b : a))];
+  const pages = sites || [candidates.reduce((a, b) => (b[2] > a[2] ? b : a))];
   while (pages.length < 8) {
     let best = null,
       bestScore = -1;
@@ -128,48 +130,29 @@ function finish(g, wanted, texts) {
   };
 }
 
-// Rodovia desenhada à mão. Legenda: # mata, . chão, B parede do mercado,
-// P ilha de bombas, C carro largado, A prateleira, K balcão.
-const HIGHWAY = [
-  "###########################",
-  "#...#######.......#####...#",
-  "#.#.#######.#####.#####.#.#",
-  "#.........................#",
-  "#....C...........C........#",
-  "#.........C...............#",
-  "#.........................#",
-  "###.###.............###.###",
-  "###.###..P..P..P..P.###.###",
-  "#...###.............###...#",
-  "#.#.###..P..P..P..P.###.#.#",
-  "#.#.###.............###.#.#",
-  "#.#.####BBBBB.BBBBB####.#.#",
-  "#.#.####B.........B####.#.#",
-  "#...####B.A.A.A.A.B####...#",
-  "###.####B.A.A.A.A.B####.###",
-  "#...####B.A.A.A.A.B####...#",
-  "#.#.####B.........B####.#.#",
-  "#.#.####B.KK......B####.#.#",
-  "#.#.####BBBBBBBB.BB####.#.#",
-  "#.#.############.######.#.#",
-  "#.#.....................#.#",
-  "#.#.#####.#####.#####.###.#",
-  "#.........................#",
-  "###########################",
-];
-
+// Rodovia 47. Só a borda é mata fechada. O interior usa troncos individuais.
 function market() {
-  const g = HIGHWAY.map((row) => [...row]);
+  const g = Array.from({ length: 37 }, (_, z) =>
+    Array.from({ length: 43 }, (_, x) => x && x < 42 && z && z < 36 ? "." : "#"));
+  for (let z = 12; z <= 19; z++)
+    for (let x = 8; x <= 18; x++)
+      if (x === 8 || x === 18 || z === 12 || z === 19) g[z][x] = "B";
+  g[12][13] = g[19][16] = ".";
+  for (const z of [8, 10]) for (const x of [9, 12, 15, 18]) g[z][x] = "P";
+  for (const z of [14, 15, 16]) for (const x of [10, 12, 14, 16]) g[z][x] = "A";
+  g[18][10] = g[18][11] = "K";
+  for (const [x,z] of [[5,4],[17,4],[10,5],[29,6],[38,4],[32,23]]) g[z][x] = "C";
+  for (const [x,z] of landmarks) g[z][x] = "L";
   return finish(g, [2, 4], [
     ["Bomba 3", "O contador da bomba continua girando. Ninguém está abastecendo."],
     ["Conveniência", "As prateleiras estão cheias. O caixa está aberto. A câmera aponta para a mata."],
-    ["Faróis", "Um carro parou na rodovia com o motor ligado. Não havia ninguém dentro."],
-    ["Km 47", "Os caminhoneiros não param mais aqui. Dizem que algo atravessa a pista à noite."],
-    ["Troco", "Deixei o dinheiro no balcão. Quando voltei, estava empilhado em oito montes."],
-    ["Placa", "PROIBIDO ESTACIONAR. Embaixo, à mão: PROIBIDO PARAR."],
-    ["Rádio", "O rádio do posto só pega uma estação. Ela narra os meus passos."],
-    ["Acostamento", "A rodovia segue nos dois sentidos. Volte para onde a viatura parou."],
-  ]);
+    ["Último ônibus", "O motorista passou três vezes. Em todas elas, eu estava sentado no fundo."],
+    ["Km 47", "Andei até o fim da pista. O marco ainda dizia 47."],
+    ["Madeireira", "Contamos os anéis. O último tinha a data de amanhã."],
+    ["Acampamento", "Fechei a barraca por dentro. De manhã o zíper estava costurado."],
+    ["Rádio", "A antena está sem energia. Ainda ouço a minha voz no rádio."],
+    ["Trilha", "Siga a terra batida de volta ao posto. Ignore os assobios."],
+  ], [[14,11],[17,17],[28,8],[41,5],[6,29],[30,25],[37,32],[18,27]]);
 }
 
 function forest() {

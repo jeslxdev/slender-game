@@ -387,6 +387,18 @@ export function createWorld(host) {
     if (theme) geo.dispose();
   }
   add.box = boxFlat;
+  // Seção trapezoidal para capô, cabine e teto. Mantém UVs para o lote de caixas.
+  add.taper = (x, y, z, w, h, d, topW, topD, shift, material) => {
+    const geo = new T.BoxGeometry(w, h, d);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) <= 0) continue;
+      p.setX(i, p.getX(i) * topW / w + shift);
+      p.setZ(i, p.getZ(i) * topD / d);
+    }
+    geo.computeVertexNormals();
+    push(geo.translate(x, y, z), material);
+  };
   // Cartão de folhagem: plano girado em X, depois Z, depois Y.
   add.card = (w, h, x, y, z, material, rx = 0, rz = 0, ry = 0) =>
     push(new T.PlaneGeometry(w, h).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), material);
@@ -456,6 +468,7 @@ export function createWorld(host) {
           lamps.push([center(x), center(z)]);
           theme.fixture(add, center(x), center(z), props, HEIGHT, side, x, z);
         }
+        if (MAP.id === "mercado" && x === 0 && z === 4) return;
         if (v === "#" && theme.natural) {
           const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz));
           // Blocos internos (sem caminho ao lado) ganham só uma árvore alta de silhueta.
@@ -824,11 +837,11 @@ export function createWorld(host) {
     const p = mountPoint(x, z);
     if (theme?.natural && !p.partition && PLAN[z + Math.round(-Math.cos(p.yaw))]?.[x + Math.round(-Math.sin(p.yaw))] === "#") trunkBehind(p);
     if (p.partition) {
-      box(0.95, 0.85, 0.055, p.x, 1.45, p.z - 0.045, trim);
-      box(0.87, 0.77, 0.012, p.x, 1.45, p.z - 0.012, mat(0x786b4a));
+      box(0.95, 0.85, 0.055, p.x, 1.45, p.z - 0.045 * Math.cos(p.yaw), trim);
+      box(0.87, 0.77, 0.012, p.x, 1.45, p.z - 0.012 * Math.cos(p.yaw), mat(0x786b4a));
       for (const side of [-1, 1]) {
-        box(0.038, 1.05, 0.04, p.x + side * 0.38, 0.525, p.z - 0.05, trim);
-        box(0.07, 0.045, 0.38, p.x + side * 0.38, 0.024, p.z - 0.05, trim);
+        box(0.038, 1.05, 0.04, p.x + side * 0.38, 0.525, p.z - 0.05 * Math.cos(p.yaw), trim);
+        box(0.07, 0.045, 0.38, p.x + side * 0.38, 0.024, p.z - 0.05 * Math.cos(p.yaw), trim);
       }
     }
     const sheet = panel(
@@ -971,7 +984,7 @@ export function createWorld(host) {
     breaker.lever.rotation.x = on ? 0 : 0.9;
   }
   const door = mountPoint(...EXIT);
-  if (theme?.natural) {
+  if (theme?.natural && kind !== "market") {
     // Fachada da cabana ou do posto: tábuas, telhado e janela escura.
     const back = 0.25,
       cx = door.x - Math.sin(door.yaw) * back,
@@ -983,7 +996,7 @@ export function createWorld(host) {
     const side = [Math.cos(door.yaw), -Math.sin(door.yaw)];
     add.tilt(0.6, 0.5, 0.42, cx + side[0] * 1.15, 1.6, cz + side[1] * 1.15, dark, 0, door.yaw, 0);
   }
-  panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
+  if (kind !== "market") panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
   const across = new T.Vector3(Math.cos(door.yaw), 0, -Math.sin(door.yaw));
   function doorPart(w, h, y, depth, offset, material) {
@@ -997,12 +1010,12 @@ export function createWorld(host) {
       material,
     );
   }
-  doorPart(1.05, 2.31, 1.155, 0.015, 0, mat(0x595643));
-  doorPart(0.23, 0.06, 0.98, 0.04, 0.35, mat(0xc2b99b));
+  if (kind !== "market") doorPart(1.05, 2.31, 1.155, 0.015, 0, mat(0x595643));
+  if (kind !== "market") doorPart(0.23, 0.06, 0.98, 0.04, 0.35, mat(0xc2b99b));
   const exitSign = doorPart(
     0.81,
     0.3,
-    2.65,
+    kind === "market" ? 0.69 : 2.65,
     0.025,
     0,
     mat(0xffffff, sign(MAP.exitLabel, "#504e3c", "#e3dcae", 384)),

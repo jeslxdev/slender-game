@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 globalThis.location = { search: "?mapa=mercado" };
-const { createPhysics, place, TICK, SPRINT } = await import("../src/physics.js");
+const { createPhysics, place, TICK, SPRINT, WALK } = await import("../src/physics.js");
 const { center, TILE } = await import("../src/level.js");
 const { entrances, createRoadside } = await import("../src/roadside.js");
 
@@ -48,3 +48,28 @@ for (const [index, { x, z }] of entrances.entries()) {
     }
   });
 }
+
+test("Rodovia 47: travessia da antiga barreira, troncos sólidos e oito páginas acessíveis", async () => {
+  const { PLAN, SPAWN, EXIT, PAGES, pathBetween, mountPoint } = await import("../src/level.js");
+  const { woodland } = await import("../src/highway.js");
+  const p = createPhysics();
+  assert.equal(createRoadside().cars.length, 6);
+  assert.equal(PAGES.length, 8);
+  for (const [x, z] of [EXIT, ...PAGES]) {
+    assert.ok(pathBetween(SPAWN, [x, z]).length);
+    const target = mountPoint(x, z);
+    assert.ok(p.clearSight(center(x), center(z), target.x, target.z), [x,z].join(","));
+  }
+  place(p.player, center(4), center(6));
+  run(p, 5, SPRINT);
+  assert.ok(p.player.position.z > center(12));
+  const tree = woodland(PLAN, center).find(t => t.z > center(22) && t.x > center(20));
+  place(p.player, tree.x, tree.z - 1);
+  // A cápsula pode deslizar ao redor do tronco, mas nunca por dentro.
+  for (let i = 0; i < 45; i++) {
+    p.player.velocity.z = WALK;
+    p.world.step(TICK);
+    assert.ok(Math.hypot(p.player.position.x - tree.x, p.player.position.z - tree.z) > 0.44);
+  }
+  assert.equal(p.clearSight(tree.x, tree.z - 1, tree.x, tree.z + 1), false);
+});

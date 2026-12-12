@@ -72,7 +72,7 @@ export function mountPoint(x, z) {
     [-1, 0],
     [0, 1],
   ]) {
-    if (!free(x + dx, z + dz))
+    if (!free(x + dx, z + dz) && PLAN[z + dz]?.[x + dx] !== "L")
       return {
         x: center(x) + dx * (TILE / 2 - 0.035),
         z: center(z) + dz * (TILE / 2 - 0.035),
@@ -80,5 +80,7 @@ export function mountPoint(x, z) {
         partition: false,
       };
   }
+  if (PLAN[z+1]?.[x] === "L")
+    return { x: center(x), z: center(z) + 0.7, yaw: Math.PI, partition: true };
   return { x: center(x), z: center(z) - 0.7, yaw: 0, partition: true };
 }
