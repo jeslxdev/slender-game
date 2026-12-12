@@ -158,59 +158,69 @@ export function createPlayer() {
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
   lens.position.z = -0.19;
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
-  // Low-poly hand, in the style of old console horror: only boxes, no round
-  // parts. The palm sits on the outside of the grip and each finger is three
-  // square blocks following the barrel.
-  const block = (material, w, d) =>
-    part(grip, new T.BoxGeometry(w, 1, d), material);
-  const palm = part(
-    grip,
-    new T.BoxGeometry(0.026, 0.062, 0.088),
-    skin,
-    0.047,
-    0.004,
-    0.048,
-  );
+  // Mão arredondada: dedos em cápsulas com nós salientes e unhas, palma e
+  // pulso ovais, pele com sombreamento suave para não parecer feita de caixas.
+  const flesh = new T.MeshLambertMaterial({ color: 0xbd8c71 }),
+    joint = new T.MeshLambertMaterial({ color: 0xb07a60 }),
+    nail = new T.MeshLambertMaterial({ color: 0xd9b5a0 });
+  function bone(material, r, from, to) {
+    const dir = to.clone().sub(from),
+      len = Math.max(0.001, dir.length());
+    const mesh = part(grip, new T.CapsuleGeometry(r, len, 4, 10), material);
+    mesh.position.copy(from).lerp(to, 0.5);
+    mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+    return mesh;
+  }
+  const palm = oval(grip, flesh, 0.047, 0.004, 0.05, 0.017, 0.035, 0.05);
   palm.rotation.z = 0.12;
-  part(
-    grip,
-    new T.BoxGeometry(0.028, 0.054, 0.032),
-    skin,
-    0.044,
-    -0.006,
-    0.094,
-  );
+  oval(grip, flesh, 0.044, -0.006, 0.096, 0.018, 0.03, 0.024);
+  // Tendões nas costas da mão.
+  for (const dz of [-0.022, -0.004, 0.014, 0.03])
+    oval(grip, joint, 0.062, 0.006, 0.05 + dz * 0.6, 0.003, 0.03, 0.004).rotation.z = 0.12;
   const around = (radius, angle, z) =>
     vector(radius * Math.cos(angle), radius * Math.sin(angle), z);
   const fingers = [
-    [-0.031, 0.023, 1.05],
-    [-0.008, 0.024, 1.12],
-    [0.015, 0.023, 1.04],
-    [0.036, 0.02, 0.88],
+    [-0.031, 0.0115, 1.05],
+    [-0.008, 0.012, 1.12],
+    [0.015, 0.0115, 1.04],
+    [0.036, 0.0098, 0.88],
   ];
-  for (const [z, width, size] of fingers) {
-    const radius = 0.036 + width * 0.55;
-    const points = [0.15, 1.0, 1.65, 2.1].map((a, k) =>
-      around(radius, k ? 0.15 + (a - 0.15) * size : a, z - k * 0.002),
+  for (const [z, r, size] of fingers) {
+    const radius = 0.036 + r * 1.1 + 0.004;
+    const points = [0.15, 1.0, 1.65, 2.1].map((angle, k) =>
+      around(radius, k ? 0.15 + (angle - 0.15) * size : angle, z - k * 0.002),
     );
     for (let j = 0; j < 3; j++) {
-      const w = width * (1 - j * 0.1);
-      segment(block(j ? skin : knuckle, w, w * 0.9), points[j], points[j + 1]);
+      const w = r * (1 - j * 0.12);
+      bone(flesh, w, points[j], points[j + 1]);
+      // Nó do dedo: um pouco mais largo e avermelhado.
+      oval(grip, joint, points[j].x, points[j].y, points[j].z, w * 1.12, w * 1.12, w * 1.05);
     }
+    // Unha na ponta, virada para fora.
+    const tipPoint = points[3],
+      out = tipPoint.clone().setZ(0).normalize();
+    const n = oval(
+      grip,
+      nail,
+      tipPoint.x + out.x * r * 0.55,
+      tipPoint.y + out.y * r * 0.55,
+      tipPoint.z,
+      r * 0.45,
+      r * 0.75,
+      r * 0.8,
+    );
+    n.quaternion.setFromUnitVectors(up, out);
   }
   const thumbPoints = [
     vector(0.04, -0.036, 0.064),
-    around(0.05, -0.9, 0.03),
-    around(0.047, -1.6, 0.004),
-    around(0.044, -2.1, -0.014),
+    around(0.052, -0.9, 0.03),
+    around(0.049, -1.6, 0.004),
+    around(0.046, -2.1, -0.014),
   ];
-  [0.024, 0.021, 0.018].forEach((w, j) =>
-    segment(
-      block(j ? skin : knuckle, w, w * 0.9),
-      thumbPoints[j],
-      thumbPoints[j + 1],
-    ),
-  );
+  [0.0125, 0.011, 0.0095].forEach((w, j) => {
+    bone(flesh, w, thumbPoints[j], thumbPoints[j + 1]);
+    oval(grip, joint, thumbPoints[j].x, thumbPoints[j].y, thumbPoints[j].z, w * 1.15, w * 1.15, w * 1.1);
+  });
   batch(grip);
 
   const upper = link(root, jacket, 0.083, 0.063),
