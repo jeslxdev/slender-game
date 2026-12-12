@@ -556,23 +556,33 @@ export function createWorld(host) {
     sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
   });
-  // Pilhas sobressalentes: quatro pontos do mapa longe do início e das páginas.
+  // Pilhas sobressalentes: três pares escondidos, de preferência em becos
+  // sem saída, longe do início e das páginas.
   const batteries = (() => {
     const pick = rng(613),
       taken = PAGES.map(([x, z]) => [x, z]).concat([SPAWN, EXIT]),
       spots = [];
-    const tiles = [];
+    const tiles = [],
+      corners = [];
     PLAN.forEach((row, z) =>
-      [...row].forEach((v, x) => v === "." && tiles.push([x, z])),
+      [...row].forEach((v, x) => {
+        if (v !== ".") return;
+        const exits = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz)).length;
+        (exits === 1 ? corners : tiles).push([x, z]);
+      }),
     );
-    for (let tries = 0; spots.length < 4 && tries < 2000; tries++) {
-      const [x, z] = tiles[Math.floor(pick() * tiles.length)];
-      if (taken.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 4)) continue;
+    const far = ([x, z]) => Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]) >= 8;
+    for (let tries = 0; spots.length < 3 && tries < 4000; tries++) {
+      const pool = tries < 2500 && corners.length ? corners : tiles;
+      const [x, z] = pool[Math.floor(pick() * pool.length)];
+      if (!far([x, z])) continue;
+      if (taken.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 5)) continue;
       spots.push([x, z]);
       taken.push([x, z]);
     }
-    const body = mat(0x2a2a26),
-      cap = mat(0xd9b23c);
+    // Cores apagadas: só aparecem bem com a lanterna apontada.
+    const body = mat(0x1e1e1b),
+      cap = mat(0x6b5a2a);
     return spots.map(([x, z]) => {
       const group = new T.Group();
       for (const dx of [-0.05, 0.05]) {
@@ -582,7 +592,12 @@ export function createWorld(host) {
         top.position.set(dx, 0.17, 0);
         group.add(cell, top);
       }
-      group.position.set(center(x), 0.02, center(z));
+      // Encostadas num canto do bloco, não no meio do caminho.
+      group.position.set(
+        center(x) + (pick() - 0.5) * TILE * 0.7,
+        0.02,
+        center(z) + (pick() - 0.5) * TILE * 0.7,
+      );
       scene.add(group);
       return group;
     });

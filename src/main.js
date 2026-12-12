@@ -1022,7 +1022,7 @@ function interact() {
     s.batteries.add(i);
     world.batteries[i].visible = false;
     if (s.coop) net.send({ k: "bat", i });
-    s.battery = Math.min(1, s.battery + 0.6);
+    s.battery = Math.min(1, s.battery + 0.4);
     sound.tone(880, 0.08, 0.12);
     note("Pilhas trocadas • lanterna " + Math.ceil(s.battery * 100) + "%", 3);
     lampLabel();
