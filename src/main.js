@@ -1401,6 +1401,7 @@ function pollController() {
   } catch {
     // A página pode estar incorporada sem permissão para controles.
     input.poll([]);
+    requestAnimationFrame(pollController);
     return;
   }
   requestAnimationFrame(pollController);
@@ -1441,6 +1442,11 @@ function pollController() {
   } else if (hit[0]) interact();
 }
 if (navigator.getGamepads && window.isSecureContext) requestAnimationFrame(pollController);
+// O navegador só mostra o controle depois de um botão ser apertado com a página em foco.
+addEventListener("gamepadconnected", (e) => {
+  if (mode === "playing") note("Controle conectado: " + e.gamepad.id.slice(0, 28), 3);
+  else document.body.classList.add("using-pad");
+});
 function leaveController() {
   document.body.classList.remove("using-pad");
   pad.active = false;
