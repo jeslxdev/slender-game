@@ -160,13 +160,13 @@ export function createPlayer() {
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
   // Mão arredondada: dedos em cápsulas com nós salientes e unhas, palma e
   // pulso ovais, pele com sombreamento suave para não parecer feita de caixas.
-  const flesh = new T.MeshLambertMaterial({ color: 0xbd8c71 }),
-    joint = new T.MeshLambertMaterial({ color: 0xb07a60 }),
-    nail = new T.MeshLambertMaterial({ color: 0xd9b5a0 });
+  const flesh = cloth(0xc4927a),
+    joint = cloth(0xa87259),
+    nail = cloth(0xd8b2a0);
   function bone(material, r, from, to) {
     const dir = to.clone().sub(from),
       len = Math.max(0.001, dir.length());
-    const mesh = part(grip, new T.CapsuleGeometry(r, len, 4, 10), material);
+    const mesh = part(grip, new T.CapsuleGeometry(r, len, 1, 6), material);
     mesh.position.copy(from).lerp(to, 0.5);
     mesh.quaternion.setFromUnitVectors(up, dir.normalize());
     return mesh;
