@@ -76,7 +76,12 @@ function distances(g, start) {
   return dist;
 }
 
-const walled = (g, x, z) => steps.some(([dx, dz]) => g[z + dz]?.[x + dx] === "#");
+// Qualquer bloco sólido serve de parede: mata, prédio, bomba, carro, prateleira.
+const walled = (g, x, z) =>
+  steps.some(([dx, dz]) => {
+    const v = g[z + dz]?.[x + dx];
+    return v && v !== ".";
+  });
 
 /** Fecha o que não se alcança, escolhe saída, páginas e onde o Slender começa. */
 function finish(g, wanted, texts) {
@@ -123,33 +128,47 @@ function finish(g, wanted, texts) {
   };
 }
 
+// Rodovia desenhada à mão. Legenda: # mata, . chão, B parede do mercado,
+// P ilha de bombas, C carro largado, A prateleira, K balcão.
+const HIGHWAY = [
+  "###########################",
+  "#...#######.......#####...#",
+  "#.#.#######.#####.#####.#.#",
+  "#.........................#",
+  "#....C...........C........#",
+  "#.........C...............#",
+  "#.........................#",
+  "###.###.............###.###",
+  "###.###..P..P..P..P.###.###",
+  "#...###.............###...#",
+  "#.#.###..P..P..P..P.###.#.#",
+  "#.#.###.............###.#.#",
+  "#.#.####BBBBB.BBBBB####.#.#",
+  "#.#.####B.........B####.#.#",
+  "#...####B.A.A.A.A.B####...#",
+  "###.####B.A.A.A.A.B####.###",
+  "#...####B.A.A.A.A.B####...#",
+  "#.#.####B.........B####.#.#",
+  "#.#.####B.KK......B####.#.#",
+  "#.#.####BBBBBBBB.BB####.#.#",
+  "#.#.############.######.#.#",
+  "#.#.....................#.#",
+  "#.#.#####.#####.#####.###.#",
+  "#.........................#",
+  "###########################",
+];
+
 function market() {
-  const random = rng(9071);
-  const g = emptyGrid("#");
-  border(g);
-  // Uma estrada de duas faixas atravessa o mapa; as barracas formam quarteirões
-  // com vielas entre elas.
-  for (let z = 1; z < H - 1; z++)
-    for (let x = 1; x < W - 1; x++) {
-      const road = z === 12 || z === 13;
-      const avenue = x % 6 === 1 || z % 5 === 2;
-      if (road || avenue) g[z][x] = ".";
-    }
-  for (let z = 1; z < H - 1; z++)
-    for (let x = 1; x < W - 1; x++)
-      if (g[z][x] === "#" && random() < 0.22) g[z][x] = ".";
-  clearing(g, 11, 4, 5, 3);
-  clearing(g, 3, 17, 4, 3);
-  clearing(g, 19, 18, 5, 3);
-  return finish(g, [13, 13], [
-    ["Preço riscado", "Alguém escreveu na lousa: não fique depois que as luzes apagarem."],
-    ["Barraca 14", "As frutas estão frescas. O dono sumiu faz três semanas."],
-    ["Faróis", "Um carro parou na estrada com o motor ligado. Não havia ninguém dentro."],
-    ["Lona", "O vento não sopra aqui, mas as lonas continuam batendo."],
+  const g = HIGHWAY.map((row) => [...row]);
+  return finish(g, [2, 4], [
+    ["Bomba 3", "O contador da bomba continua girando. Ninguém está abastecendo."],
+    ["Conveniência", "As prateleiras estão cheias. O caixa está aberto. A câmera aponta para a mata."],
+    ["Faróis", "Um carro parou na rodovia com o motor ligado. Não havia ninguém dentro."],
+    ["Km 47", "Os caminhoneiros não param mais aqui. Dizem que algo atravessa a pista à noite."],
     ["Troco", "Deixei o dinheiro no balcão. Quando voltei, estava empilhado em oito montes."],
     ["Placa", "PROIBIDO ESTACIONAR. Embaixo, à mão: PROIBIDO PARAR."],
-    ["Rádio", "O rádio da barraca só pega uma estação. Ela narra os meus passos."],
-    ["Fim da feira", "A estrada segue nos dois sentidos. Volte para onde a viatura parou."],
+    ["Rádio", "O rádio do posto só pega uma estação. Ela narra os meus passos."],
+    ["Acostamento", "A rodovia segue nos dois sentidos. Volte para onde a viatura parou."],
   ]);
 }
 
@@ -270,9 +289,9 @@ export const MAPS = [
   },
   {
     id: "mercado",
-    title: "Mercado de Estrada",
-    place: "A FEIRA DA RODOVIA",
-    blurb: "Barracas de lona à beira da estrada, postes de luz amarela e nenhum motorista. A viatura ficou no acostamento.",
+    title: "Rodovia 47",
+    place: "POSTO KM 47",
+    blurb: "Uma rodovia no meio da mata, um posto de gasolina com as bombas acesas e o mercado de conveniência atrás. A viatura ficou no acostamento.",
     exitLabel: "VIATURA",
     ...market(),
     theme: { kind: "market" },

@@ -160,9 +160,69 @@ function textures() {
       ceiling: theme.ceiling ? paint(theme.ceiling, 256, 256) : ceiling,
       archive,
       service,
+      ...Object.fromEntries(Object.entries(theme.surfaces || {}).map(([k, fn]) => [k, paint(fn, 256, 256)])),
     };
   }
   return { wall, floor, ceiling, archive, service };
+}
+// Folhagem pintada com fundo transparente para os cartões das árvores.
+function foliage(kind) {
+  return canvasTexture(
+    128,
+    128,
+    (g, w, h) => {
+      const rnd = Math.random;
+      if (kind === "leaf") {
+        g.strokeStyle = "#3a2a1c";
+        g.lineWidth = 2;
+        for (let i = 0; i < 4; i++) {
+          g.beginPath();
+          g.moveTo(w / 2, h);
+          g.lineTo(w * (0.2 + rnd() * 0.6), h * (0.2 + rnd() * 0.4));
+          g.stroke();
+        }
+        for (let i = 0; i < 150; i++) {
+          const a = rnd() * Math.PI * 2,
+            d = Math.sqrt(rnd()) * w * 0.44;
+          g.save();
+          g.translate(w / 2 + Math.cos(a) * d, h / 2 + Math.sin(a) * d * 0.9);
+          g.rotate(rnd() * Math.PI);
+          g.fillStyle = "hsl(" + (75 + rnd() * 35) + "," + (28 + rnd() * 20) + "%," + (16 + rnd() * 24) + "%)";
+          g.beginPath();
+          g.ellipse(0, 0, 4 + rnd() * 4, 2 + rnd() * 2, 0, 0, 7);
+          g.fill();
+          g.restore();
+        }
+      } else {
+        // Ramo de pinheiro: galho no meio e agulhas para os dois lados.
+        g.strokeStyle = "#3a2a1c";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(0, h / 2);
+        g.lineTo(w, h / 2);
+        g.stroke();
+        g.lineWidth = 2;
+        for (let x = 2; x < w - 4; x += 3) {
+          const span = h * 0.46 * (1 - (x / w) * 0.55);
+          for (const dir of [-1, 1]) {
+            g.strokeStyle = "hsl(" + (120 + rnd() * 30) + "," + (25 + rnd() * 15) + "%," + (12 + rnd() * 14) + "%)";
+            g.beginPath();
+            g.moveTo(x, h / 2);
+            g.lineTo(x + 6 + rnd() * 6, h / 2 + dir * span * (0.7 + rnd() * 0.3));
+            g.stroke();
+          }
+        }
+        if (kind === "snow")
+          for (let i = 0; i < 40; i++) {
+            g.fillStyle = "rgba(235,240,245,0.95)";
+            g.beginPath();
+            g.ellipse(rnd() * w, h * (0.15 + rnd() * 0.35), 4 + rnd() * 6, 2 + rnd() * 3, 0, 0, 7);
+            g.fill();
+          }
+      }
+    },
+    false,
+  );
 }
 function sign(text, bg, fg, width = 256) {
   return canvasTexture(
@@ -245,6 +305,8 @@ export function createWorld(host) {
     geos = { wall: [], floor: [], ceiling: [], archive: [], service: [] },
     lamps = [];
   const mat = (color, map = null) => new T.MeshBasicMaterial({ color, map });
+  const card = (color, kind) =>
+    new T.MeshBasicMaterial({ color, map: foliage(kind), alphaTest: 0.5, side: T.DoubleSide });
   const trim = mat(0x4a4938),
     bulb = mat(0xe1dfba);
   const boxes = new Map();
@@ -283,6 +345,27 @@ export function createWorld(host) {
     ice: mat(0xc9d6e2),
     bush: mat(0x22331f),
     bushDark: mat(0x18261a),
+    leaf: card(0x9aa88a, "leaf"),
+    leafDark: card(0x6f7d62, "leaf"),
+    needle: card(0x8c9a8a, "needle"),
+    needleSnow: card(0xb6c0c4, "snow"),
+    canopy: mat(0xcfcfc6),
+    stripe: mat(0x9b2a22),
+    pump: mat(0xa8352a),
+    screen: mat(0x1c2a20),
+    curb: mat(0x8f8f86),
+    bollard: mat(0xc8a030),
+    shelf: mat(0x6d7276),
+    prodA: mat(0x8a3a2a),
+    prodB: mat(0xc0a040),
+    prodC: mat(0x2f5a7a),
+    prodD: mat(0x4c7a3a),
+    counter: mat(0x5a4a3a),
+    roof: mat(0x2e2e2c),
+    lineWhite: mat(0xcfcfc0),
+    lineYellow: mat(0xc8a83a),
+    roadSign: mat(0x2a5a3a),
+    metal: mat(0x8a8c8a),
   };
   const add = {
     center,
@@ -303,6 +386,19 @@ export function createWorld(host) {
     if (theme) geo.dispose();
   }
   add.box = boxFlat;
+  // Cartão de folhagem: plano girado em X, depois Z, depois Y.
+  add.card = (w, h, x, y, z, material, rx = 0, rz = 0, ry = 0) =>
+    push(new T.PlaneGeometry(w, h).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z), material);
+  // Galho entre dois pontos, afinando na ponta.
+  const limbUp = new T.Vector3(0, 1, 0);
+  add.limb = (a, b, r1, r2, material) => {
+    const from = new T.Vector3(...a), dir = new T.Vector3(...b).sub(from);
+    const len = dir.length();
+    const geo = new T.CylinderGeometry(r2, r1, len, 6);
+    geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(limbUp, dir.normalize()));
+    geo.translate(...from.addScaledVector(dir, len / 2).toArray());
+    push(geo, material);
+  };
   // Arbusto: icosaedro achatado, bem low-poly.
   add.blob = (radius, x, y, z, material, squash = 1) =>
     push(new T.IcosahedronGeometry(radius, 0).scale(1, 0.75 / squash, 1).translate(x, y, z), material);
@@ -355,15 +451,15 @@ export function createWorld(host) {
         const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(
           ([dx, dz]) => !free(x + dx, z + dz),
         );
-        if (v === "." && side && theme.lamp?.(x, z, circuit, true)) {
+        if (v === "." && (side || theme.freeLamp) && theme.lamp?.(x, z, circuit, true)) {
           lamps.push([center(x), center(z)]);
-          theme.fixture(add, center(x), center(z), props, HEIGHT, side);
+          theme.fixture(add, center(x), center(z), props, HEIGHT, side, x, z);
         }
         if (v === "#" && theme.natural) {
           const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz));
           // Blocos internos (sem caminho ao lado) ganham só uma árvore alta de silhueta.
-          if (edges.length) thicket(add, x, z, scatter, props, !!theme.snow, edges);
-          else if (scatter() < 0.6) thicket(add, x, z, scatter, props, !!theme.snow, []);
+          if (edges.length) thicket(add, x, z, scatter, props, theme.trees || (theme.snow ? "snow" : "mixed"), edges);
+          else if (scatter() < 0.6) thicket(add, x, z, scatter, props, theme.trees || (theme.snow ? "snow" : "mixed"), []);
         }
         if (v === "#" && theme.prop) {
           // Só decora blocos que fazem fronteira com o caminho.
@@ -412,7 +508,7 @@ export function createWorld(host) {
         );
     }),
   );
-  function surface(type, w, h, rx, ry, x, y, z) {
+  function surface(type, w, h, rx, ry, x, y, z, bucket = null) {
     // Malha mais fina para a sombra dos cantos sair em degradê.
     const geo = new T.PlaneGeometry(w, h, 8, 8);
     geo.rotateX(rx);
@@ -496,21 +592,35 @@ export function createWorld(host) {
         : type === "wall" && archive
           ? "archive"
           : type;
-    geos[finish].push(geo);
+    const target = bucket || finish;
+    (geos[target] ||= []).push(geo);
   }
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
       // Na mata o chão continua por baixo das árvores e não há paredes pintadas.
+      const ground = theme?.floorType?.(x, z) || "floor";
       if (v !== "." && theme?.natural) {
-        surface("floor", TILE, TILE, -Math.PI / 2, 0, center(x), 0, center(z));
+        surface("floor", TILE, TILE, -Math.PI / 2, 0, center(x), 0, center(z), ground);
         return;
       }
       if (v !== ".") return;
       const a = center(x),
         b = center(z),
         s = TILE / 2;
-      surface("floor", TILE, TILE, -Math.PI / 2, 0, a, 0, b);
-      if (theme?.natural) return;
+      surface("floor", TILE, TILE, -Math.PI / 2, 0, a, 0, b, ground);
+      if (theme?.natural) {
+        // Paredes só onde há prédio (B); teto só dentro dele.
+        if (theme.indoor?.(x, z)) surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
+        const wb = theme.wallBucket;
+        const isB = (tx, tz) => PLAN[tz]?.[tx] === "B";
+        if (wb) {
+          if (isB(x, z - 1)) surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s, wb);
+          if (isB(x, z + 1)) surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s, wb);
+          if (isB(x - 1, z)) surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b, wb);
+          if (isB(x + 1, z)) surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b, wb);
+        }
+        return;
+      }
       if (!theme?.outdoor)
         surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
       if (!free(x, z - 1))
@@ -525,6 +635,9 @@ export function createWorld(host) {
   );
   if (!theme?.natural)
     wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
+  theme?.special?.(add, PLAN, props, HEIGHT, (text, bg, fg, x, y, z, yaw, w, h) =>
+    panel(w, h, x, y, z, yaw, new T.MeshBasicMaterial({ map: sign(text, bg, fg, 384), color: 0x9a9a9a, side: T.DoubleSide })),
+  );
   // Copas, galhos e toldos balançam; folhas e papéis soltos voam.
   if (theme)
     swayMaterials([
@@ -537,6 +650,10 @@ export function createWorld(host) {
       props.awningRed,
       props.awningBlue,
       props.tent,
+      props.leaf,
+      props.leafDark,
+      props.needle,
+      props.needleSnow,
     ]);
   const kind = MAP.theme.kind;
   const leaves =
@@ -616,7 +733,7 @@ export function createWorld(host) {
   }
   const notes = PAGES.map(([x, z], i) => {
     const p = mountPoint(x, z);
-    if (theme?.natural && !p.partition) trunkBehind(p);
+    if (theme?.natural && !p.partition && PLAN[z + Math.round(-Math.cos(p.yaw))]?.[x + Math.round(-Math.sin(p.yaw))] === "#") trunkBehind(p);
     if (p.partition) {
       box(0.95, 0.85, 0.055, p.x, 1.45, p.z - 0.045, trim);
       box(0.87, 0.77, 0.012, p.x, 1.45, p.z - 0.012, mat(0x786b4a));
