@@ -1,5 +1,6 @@
 // Detalhes que deixam o cenário mais pesado: as páginas desenhadas à mão,
-// marcas nas paredes e sujeira no chão. Tudo pintado em canvas, sem imagens.
+// marcas nas paredes e sujeira no chão. Texturas de contato e traços em canvas.
+import tracesUrl from "./assets/hand-traces.png";
 import * as T from "three";
 
 function handwriting(g, text, x, y, size, color, random, tilt = 0) {
@@ -237,38 +238,81 @@ export function pageTexture(i, title, canvasTexture, random) {
   );
 }
 
-const marks = [
-  // Marca de mão escorrida.
-  (g, w, h, random) => {
-    g.fillStyle = "rgba(92,22,16,.85)";
-    for (let k = 0; k < 3; k++) {
-      const x = 30 + k * 70 + random() * 20,
-        y = 50 + random() * 40;
-      g.beginPath();
-      g.ellipse(x, y + 20, 16, 20, 0, 0, Math.PI * 2);
-      g.fill();
-      for (let f = 0; f < 4; f++) {
+// A diferença entre vermelho e verde separa a impressão do papel.
+// Cada recorte usa uma área de contato distinta da referência.
+function handTraces(canvasTexture, rng) {
+  const image = new Image();
+  const crops = [
+    [0.015, 0, 0.49, 0.85],
+    [0.52, 0, 0.48, 1],
+    [0, 0, 1, 1],
+  ];
+  const textures = crops.map(() => canvasTexture(512, 768, () => {}, false));
+  image.onload = () => {
+    const { width, height } = image;
+    crops.forEach(([left, top, sw, sh], i) => {
+      const texture = textures[i], canvas = texture.image;
+      const g = canvas.getContext("2d"), random = rng(782 + i);
+      const w = canvas.width, h = canvas.height;
+      const span = i === 2 ? 480 : 338;
+      const start = (w - span) / 2;
+      g.drawImage(image, left * width, top * height, sw * width, sh * height,
+        start, 28, span, 590);
+      const pixels = g.getImageData(0, 0, w, h), data = pixels.data;
+      for (let y = 28; y < 618; y++) {
+        for (let x = start; x < start + span; x++) {
+          const p = (y * w + x) * 4;
+          const pigment = Math.max(0, (data[p] - data[p + 1] - 18) / 135);
+          const edge = Math.min(1, (x - start) / 29, (start + span - x) / 38,
+            (y - 28) / 26, (618 - y) / (25 + random() * 50));
+          const pressure = Math.min(1, pigment * 1.3) * edge;
+          data[p] = 250 - pressure * 46 - random() * 22;
+          data[p + 1] = 55 - pressure * 46;
+          data[p + 2] = 35 - pressure * 20;
+          data[p + 3] = 255 * pressure;
+        }
+      }
+      g.putImageData(pixels, 0, 0);
+      // Fios de espessura variável a partir de pontos de contato reais.
+      for (let k = 0; k < 26; k++) {
+        const x = Math.floor(start + random() * span);
+        let y = 610;
+        while (y > 320 && data[(y * w + x) * 4 + 3] < 190) y--;
+        if (y <= 320 || random() < 0.55) continue;
+        const len = 22 + random() ** 2 * 125;
+        let drift = 0;
+        g.fillStyle = "rgba(175,18,12,.76)";
+        for (let t = 0; t < len; t++) {
+          drift += (random() - 0.49) * 0.48;
+          g.fillRect(x + drift, y + t, 1.2 + 2 * (1 - t / len), 1.4);
+        }
         g.beginPath();
-        g.ellipse(x - 13 + f * 9, y - 6 - (f === 1 || f === 2 ? 6 : 0), 4, 11, (f - 1.5) * 0.15, 0, Math.PI * 2);
+        g.ellipse(x + drift + 1, y + len, 2, 3.4, 0, 0, Math.PI * 2);
         g.fill();
       }
-      g.beginPath();
-      g.ellipse(x + 18, y + 18, 4, 9, -0.7, 0, Math.PI * 2);
-      g.fill();
-      for (let d = 0; d < 3; d++) g.fillRect(x - 10 + random() * 20, y + 30, 2, 20 + random() * 60);
-    }
-  },
+      texture.needsUpdate = true;
+    });
+  };
+  image.src = tracesUrl;
+  return textures;
+}
+
+const marks = [
   // Arranhões de unha.
   (g, w, h, random) => {
-    g.strokeStyle = "rgba(25,20,15,.8)";
-    for (let s = 0; s < 2; s++) {
-      const ox = 40 + s * 110 + random() * 20;
-      for (let k = 0; k < 4; k++) {
-        g.lineWidth = 2 + random() * 2;
-        g.beginPath();
-        g.moveTo(ox + k * 11, 20 + random() * 10);
-        g.quadraticCurveTo(ox + k * 11 + 18, h / 2, ox + k * 11 + 6, h - 20 - random() * 30);
-        g.stroke();
+    const lean = random() * 62 - 31;
+    for (let k = 0; k < 4; k++) {
+      const x = 87 + k * 18 + random() * 6;
+      const start = 9 + random() * 25, end = 145 - random() * 35;
+      const bend = 6 + random() * 5;
+      for (let y = start; y < end; y += 0.75) {
+        const t = (y - start) / (end - start);
+        const px = x + t * lean + bend * Math.sin(t * 3) + random() * 1.3;
+        const width = Math.sin(t * Math.PI) * (1 + random() * 2.4);
+        g.fillStyle = "rgba(41,20,11,.86)";
+        g.fillRect(px, y, width, 1.2);
+        g.fillStyle = "rgba(107,25,13,.45)";
+        if (random() < 0.4) g.fillRect(px - random() * 4, y, width, 0.8);
       }
     }
   },
@@ -276,26 +320,30 @@ const marks = [
   (g, w, h, random) => {
     const phrases = ["ELE ESTÁ AQUI", "NÃO CORRA", "8 PÁGINAS", "SEM SAÍDA", "ATRÁS DE VOCÊ", "NÃO OLHE"];
     const text = phrases[Math.floor(random() * phrases.length)];
-    g.fillStyle = "rgba(20,16,12,.85)";
-    g.font = "bold 44px Georgia, serif";
-    g.textAlign = "center";
+    g.font = "italic 30px Georgia, serif";
+    const size = Math.min(31, 30 * (w - 30) / g.measureText(text).width);
     g.save();
     g.translate(w / 2, h / 2);
-    g.rotate((random() - 0.5) * 0.2);
-    g.fillText(text, 0, 14);
+    g.rotate((random() - 0.5) * 0.3);
+    g.font = "italic " + size + "px Georgia, serif";
+    const left = -g.measureText(text).width / 2;
+    handwriting(g, text, left, 9, size, "rgba(62,13,8,.92)", random);
+    handwriting(g, text, left + 1, 10, size, "rgba(90,18,9,.32)", random);
     g.restore();
-    for (let k = 0; k < 10; k++) g.fillRect(30 + random() * (w - 60), h / 2 + 16, 2, 10 + random() * 40);
   },
   // Mancha que escorre do alto.
   (g, w, h, random) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "rgba(35,30,18,.75)");
-    grad.addColorStop(1, "rgba(35,30,18,0)");
-    g.fillStyle = grad;
-    for (let k = 0; k < 14; k++) {
-      const x = random() * w,
-        len = h * (0.3 + random() * 0.7);
-      g.fillRect(x, 0, 3 + random() * 10, len);
+    for (let i = 0; i < 36; i++) {
+      const x = 50 + random() * 144, y = 24 + random() * 32;
+      const len = 22 + random() ** 3 * 75;
+      const grad = g.createRadialGradient(x, y, 0, x, y, 23);
+      grad.addColorStop(0, "rgba(45,24,12,.38)");
+      grad.addColorStop(1, "rgba(60,40,16,0)");
+      g.fillStyle = grad;
+      g.fillRect(x - 23, y - 23, 46, 46);
+      g.fillStyle = "rgba(47,23,10,.33)";
+      for (let j = 0; j < len; j++)
+        g.fillRect(x + Math.sin(j / 12) + random(), y + j, 3 * (1 - j / len), 1);
     }
   },
   // O símbolo riscado: círculo com X.
@@ -315,16 +363,33 @@ const marks = [
 /** Marcas nas paredes, em pontos fixos de cada mapa. */
 export function wallMarks(scene, plan, free, center, tile, height, canvasTexture, rng) {
   const pick = rng(1777);
-  const materials = marks.map((paint) => {
-    const tex = canvasTexture(256, 160, (g, w, h) => paint(g, w, h, pick), false);
-    return new T.MeshBasicMaterial({
+  const decal = tex => new T.MeshBasicMaterial({
+      // Multiplica a cor já iluminada da parede, inclusive durante apagões.
+      premultipliedAlpha: true,
+      blending: T.CustomBlending,
+      blendSrc: T.DstColorFactor,
+      blendDst: T.OneMinusSrcAlphaFactor,
       map: tex,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
-  });
+  const hands = handTraces(canvasTexture, rng).map(decal);
+  const materials = marks.flatMap((paint, i) =>
+    Array.from({ length: 3 }, (_, variant) => {
+      const random = rng(120 + i * 71 + variant * 997);
+      return decal(canvasTexture(512, 320, (g, w, h) => {
+        g.scale(2, 2);
+        paint(g, w / 2, h / 2, random);
+        g.globalCompositeOperation = "destination-out";
+        for (let k = 0; k < 2500; k++) {
+          g.fillStyle = "rgba(0,0,0,.55)";
+          g.fillRect(random() * 256, random() * 160, random() * 2, 0.8);
+        }
+      }, false));
+    }),
+  );
   const geo = new T.PlaneGeometry(1.5, 0.94);
   let count = 0;
   plan.forEach((row, z) =>
@@ -332,7 +397,15 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
       if (v !== "." || count > 110) return;
       for (const [dx, dz] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
         if (free(x + dx, z + dz) || pick() > 0.12) continue;
-        const mesh = new T.Mesh(geo, materials[Math.floor(pick() * materials.length)]);
+        const hand = pick() < 0.29;
+        const choices = hand ? hands : materials;
+        const index = Math.floor(pick() * choices.length);
+        const mesh = new T.Mesh(geo, choices[index]);
+        if (hand) {
+          const size = 0.92 + pick() * 0.34;
+          mesh.scale.set((pick() > 0.5 ? 1 : -1) * size * (index === 2 ? 0.66 : 0.4), size * 1.24, 1);
+          mesh.name = "hand-trace-" + index;
+        }
         const along = (pick() - 0.5) * tile * 0.5;
         mesh.position.set(
           center(x) + dx * (tile / 2 - 0.02) + (dz ? along : 0),
