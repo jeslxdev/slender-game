@@ -5,6 +5,9 @@ import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
 import { createPeers } from "./peers.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
+import { createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
+const HIGHWAY = MAP.id === "mercado";
+let roadside = null;
 import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
 import {
   trackEnd,
@@ -310,6 +313,7 @@ function start() {
     // Carga da lanterna (1 = cheia); dura uns dois minutos e meio ligada.
     battery: 1,
     batteries: new Set(),
+    errands: freshErrands(),
     stalk: 0,
     // Quedas de energia: a primeira vem depois da segunda página.
     power: true,
@@ -349,6 +353,9 @@ function start() {
   if (peers) peers.clear();
   world.notes.forEach((m) => (m.visible = true));
   world.batteries.forEach((b) => (b.visible = true));
+  if (HIGHWAY) roadside ||= createRoadside();
+  closeShop();
+  errandsHud();
   world.setPower(true);
   lampLabel();
   world.enemy.visible = false;
@@ -599,6 +606,57 @@ $("touch-run").onpointerdown = (e) => {
 };
 $("touch-run").onlostpointercapture = () => (touch.run = false);
 const DRAIN = 1 / 150;
+// Painel de tarefas da rodovia e a loja do atendente.
+function errandsHud() {
+  let box = $("errands");
+  if (!HIGHWAY || !session || session.hunter) {
+    if (box) box.hidden = true;
+    return;
+  }
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "errands";
+    $("notice").after(box);
+  }
+  box.hidden = false;
+  box.innerHTML = "<b>TAREFAS</b>" + errandList(session.errands, session.pages.size).map((t) => "<div>" + t + "</div>").join("");
+}
+function openShop() {
+  const e = session.errands;
+  e.shop = true;
+  let box = $("shop");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "shop";
+    $("notice").after(box);
+  }
+  box.hidden = false;
+  box.innerHTML =
+    "<p>" + greet() + "</p>" +
+    ITEMS.map((it, i) => "<div><kbd>" + (i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></div>").join("") +
+    "<p class=\"cash\">No bolso: R$ " + e.cash + " • afaste-se para sair</p>";
+  sound.tone(220, 0.12, 0.12);
+}
+function closeShop() {
+  if (session?.errands) session.errands.shop = false;
+  const box = $("shop");
+  if (box) box.hidden = true;
+}
+function buy(i) {
+  const s = session, e = s.errands, it = ITEMS[i];
+  if (!it) return;
+  if (e.cash < it.price) return note("— Falta dinheiro. Os carros na pista têm carteiras.", 3);
+  if (it.id === "gallon" && (e.gallon || e.fueled)) return note("— Você já tem um galão.", 2);
+  e.cash -= it.price;
+  if (it.id === "battery") (s.battery = Math.min(1, s.battery + 0.4)), lampLabel();
+  if (it.id === "drink") (s.stamina.reserve = 1), (s.stamina.exhausted = false);
+  if (it.id === "gallon") e.gallon = 1;
+  if (it.id === "salt") e.salt++;
+  sound.tone(660, 0.07, 0.12);
+  note(it.name + " comprado. " + thanks(), 3);
+  openShop();
+  errandsHud();
+}
 function lampLabel() {
   const s = session;
   $("lamp-state").textContent =
@@ -638,6 +696,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "KeyF") light();
   if (e.code === "KeyQ" || e.code === "Space") hunterJump();
   if (e.code === "KeyE") interact();
+  if (session?.errands?.shop && /^Digit[1-4]$/.test(e.code)) buy(Number(e.code.slice(5)) - 1);
   if (e.code === "KeyP" || e.code === "Escape") pause();
 });
 document.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -719,6 +778,12 @@ function chase(dt) {
     s.remote.get(prey.id).alive = false;
     net.send({ k: "caught", id: prey.id });
     relocate();
+  } else if (d < 0.75 && s.grace <= 0 && inSight && s.errands?.salt > 0) {
+    // Sal grosso: a figura recua uma vez.
+    s.errands.salt--;
+    relocate();
+    sound.tone(60, 0.5, 0.3);
+    note("O sal se espalha no chão. A figura recua.", 3);
   } else if (d < 0.75 && s.grace <= 0 && inSight) {
     captured();
     return;
@@ -957,6 +1022,11 @@ function targeting() {
   });
   if (!s.power)
     targets.push({ x: world.breaker.x, z: world.breaker.z, id: "breaker" });
+  if (HIGHWAY && roadside && !s.hunter) {
+    roadside.cars.forEach((c) => !s.errands.searched.has(c.id) && targets.push(c));
+    if (s.errands.gallon === 1) roadside.pumps.forEach((p) => targets.push(p));
+    targets.push(roadside.clerk);
+  }
   targets.push({ ...world.door, id: "exit" });
   near = null;
   let best = 2.25;
@@ -974,12 +1044,19 @@ function targeting() {
       best = d;
     }
   }
+  if (near !== "clerk" && session.errands?.shop) closeShop();
   const button = $("interact");
   button.hidden = near === null;
   if (near !== null)
     button.textContent =
       (isTouch() ? "" : "[E]  ") +
-      (near === "breaker"
+      (near === "clerk"
+        ? s.errands.shop ? "Comprar: teclas 1 a 4" : "Falar com o atendente"
+        : String(near).startsWith("car-")
+        ? "Revistar o carro"
+        : String(near).startsWith("pump-")
+        ? "Encher o galão (" + Math.round(s.errands.fill * 100) + "%)"
+        : near === "breaker"
         ? "Religar o quadro (" + Math.round(s.repair * 100) + "%)"
         : near === "exit"
         ? s.pages.size === 8
@@ -1004,6 +1081,41 @@ function interact() {
       if (s.coop) net.send({ k: "power", on: true, next });
     } else note("A alavanca emperra… puxe de novo.", 2);
     targeting();
+    return;
+  }
+  if (near === "clerk") {
+    if (!s.errands.shop) openShop();
+    return;
+  }
+  if (String(near).startsWith("car-")) {
+    const car = roadside.cars.find((c) => c.id === near);
+    s.errands.searched.add(near);
+    s.errands.cash += car.cash;
+    sound.tone(520, 0.08, 0.1);
+    note("Carteira no porta-luvas • +R$ " + car.cash, 3);
+    errandsHud();
+    targeting();
+    return;
+  }
+  if (String(near).startsWith("pump-")) {
+    s.errands.fill = Math.min(1, s.errands.fill + 0.25);
+    sound.tone(180, 0.15, 0.12);
+    if (s.errands.fill >= 1) {
+      s.errands.gallon = 2;
+      note("Galão cheio. Leve até a viatura.", 3);
+      errandsHud();
+    } else note("A bomba engasga… o contador gira sozinho.", 2);
+    targeting();
+    return;
+  }
+  if (near === "exit" && HIGHWAY && !s.hunter && !s.errands.fueled) {
+    if (s.errands.gallon === 2) {
+      s.errands.fueled = true;
+      s.errands.gallon = 0;
+      sound.tone(300, 0.3, 0.14);
+      note("Viatura abastecida.", 3);
+      errandsHud();
+    } else note("A viatura está sem gasolina. O posto fica na pista.", 3);
     return;
   }
   if (near === "exit") {
@@ -1037,6 +1149,7 @@ function collectPage(id, mine, who) {
   if (mine && s.coop) net.send({ k: "page", id });
   s.pages.add(id);
   trackPage(s.pages.size, s.time);
+  errandsHud();
   world.notes[id].visible = false;
   found.add(id);
   save(archiveKey, [...found]);

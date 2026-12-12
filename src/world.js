@@ -595,12 +595,25 @@ export function createWorld(host) {
     const target = bucket || finish;
     (geos[target] ||= []).push(geo);
   }
+  // Paredes do prédio (B) vistas de um bloco vizinho, e teto se for por dentro.
+  function buildingShell(x, z) {
+    const a = center(x), b = center(z), s = TILE / 2, wb = theme.wallBucket;
+    if (theme.indoor?.(x, z)) surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
+    if (!wb) return;
+    const isB = (tx, tz) => PLAN[tz]?.[tx] === "B";
+    if (isB(x, z - 1)) surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s, wb);
+    if (isB(x, z + 1)) surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s, wb);
+    if (isB(x - 1, z)) surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b, wb);
+    if (isB(x + 1, z)) surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b, wb);
+  }
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
       // Na mata o chão continua por baixo das árvores e não há paredes pintadas.
       const ground = theme?.floorType?.(x, z) || "floor";
       if (v !== "." && theme?.natural) {
         surface("floor", TILE, TILE, -Math.PI / 2, 0, center(x), 0, center(z), ground);
+        // Balcão e prateleiras ficam dentro do prédio: precisam da parede e do teto.
+        if (v !== "#" && v !== "B") buildingShell(x, z);
         return;
       }
       if (v !== ".") return;
@@ -610,15 +623,7 @@ export function createWorld(host) {
       surface("floor", TILE, TILE, -Math.PI / 2, 0, a, 0, b, ground);
       if (theme?.natural) {
         // Paredes só onde há prédio (B); teto só dentro dele.
-        if (theme.indoor?.(x, z)) surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
-        const wb = theme.wallBucket;
-        const isB = (tx, tz) => PLAN[tz]?.[tx] === "B";
-        if (wb) {
-          if (isB(x, z - 1)) surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s, wb);
-          if (isB(x, z + 1)) surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s, wb);
-          if (isB(x - 1, z)) surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b, wb);
-          if (isB(x + 1, z)) surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b, wb);
-        }
+        buildingShell(x, z);
         return;
       }
       if (!theme?.outdoor)
@@ -638,6 +643,55 @@ export function createWorld(host) {
   theme?.special?.(add, PLAN, props, HEIGHT, (text, bg, fg, x, y, z, yaw, w, h) =>
     panel(w, h, x, y, z, yaw, new T.MeshBasicMaterial({ map: sign(text, bg, fg, 384), color: 0x9a9a9a, side: T.DoubleSide })),
   );
+  // Atendente do mercado: magro, pálido, boné, atrás do balcão. A cabeça
+  // acompanha o jogador com atraso e às vezes vira de uma vez.
+  let clerk = null;
+  if (MAP.id === "mercado") {
+    const k = PLAN.findIndex((row) => row.includes("K"));
+    if (k >= 0) {
+      const kx = PLAN[k].indexOf("K");
+      clerk = new T.Group();
+      clerk.position.set(center(kx) + 0.6, 0, center(k) + 0.95);
+      const m = (c) => new T.MeshBasicMaterial({ color: c });
+      const skin = m(0xb7ab98), shirt = m(0x3d4a3a), apron = m(0x7a2a22), dark = m(0x15130f);
+      const part = (g, mt, x, y, z) => {
+        const mesh = new T.Mesh(g, mt);
+        mesh.position.set(x, y, z);
+        clerk.add(mesh);
+        return mesh;
+      };
+      part(new T.BoxGeometry(0.42, 0.85, 0.24), dark, 0, 0.45, 0);
+      part(new T.BoxGeometry(0.46, 0.7, 0.26), shirt, 0, 1.25, 0);
+      part(new T.BoxGeometry(0.4, 0.62, 0.02), apron, 0, 1.18, -0.14);
+      for (const sx of [-0.29, 0.29]) {
+        const arm = part(new T.BoxGeometry(0.11, 0.62, 0.11), shirt, sx, 1.22, -0.12);
+        arm.rotation.x = 0.7;
+        part(new T.BoxGeometry(0.1, 0.1, 0.14), skin, sx, 1.02, -0.42);
+      }
+      part(new T.BoxGeometry(0.12, 0.14, 0.12), skin, 0, 1.66, 0);
+      const head = new T.Group();
+      head.position.set(0, 1.86, 0);
+      clerk.add(head);
+      const hp = (g, mt, x, y, z) => {
+        const mesh = new T.Mesh(g, mt);
+        mesh.position.set(x, y, z);
+        head.add(mesh);
+      };
+      hp(new T.BoxGeometry(0.26, 0.32, 0.26), skin, 0, 0, 0);
+      hp(new T.BoxGeometry(0.29, 0.08, 0.29), apron, 0, 0.17, 0);
+      hp(new T.BoxGeometry(0.29, 0.03, 0.16), apron, 0, 0.14, -0.2);
+      // Olhos fundos com um brilho fraco e sorriso largo demais.
+      const glow = new T.MeshBasicMaterial({ color: 0xffe9b0, fog: false });
+      for (const sx of [-0.06, 0.06]) {
+        hp(new T.BoxGeometry(0.07, 0.05, 0.02), dark, sx, 0.04, -0.131);
+        hp(new T.BoxGeometry(0.018, 0.018, 0.01), glow, sx, 0.04, -0.142);
+      }
+      hp(new T.BoxGeometry(0.17, 0.025, 0.02), dark, 0, -0.08, -0.131);
+      clerk.rotation.y = Math.PI;
+      clerk.userData.head = head;
+      scene.add(clerk);
+    }
+  }
   // Copas, galhos e toldos balançam; folhas e papéis soltos voam.
   if (theme)
     swayMaterials([
@@ -1085,6 +1139,17 @@ export function createWorld(host) {
     lastEye.copy(eye);
     if (leaves) leaves.update(dt, t, eye, stride);
     if (footprints && avatar.root.visible) footprints.update(t, eye, camera.rotation.y);
+    if (clerk) {
+      const head = clerk.userData.head,
+        dx = eye.x - clerk.position.x,
+        dz = eye.z - clerk.position.z;
+      // O corpo fica de frente para o balcão; só a cabeça segue, até demais.
+      let want = Math.atan2(-dx, -dz) - clerk.rotation.y;
+      want = Math.atan2(Math.sin(want), Math.cos(want));
+      const snap = Math.sin(t * 0.37) > 0.97;
+      head.rotation.y += (want - head.rotation.y) * (snap ? 1 : Math.min(1, dt * 1.5));
+      head.rotation.z = Math.sin(t * 0.8) * 0.12 + (Math.sin(t * 13) > 0.995 ? 0.5 : 0);
+    }
     renderer.render(scene, camera);
   }
   const aim = new T.Vector3();

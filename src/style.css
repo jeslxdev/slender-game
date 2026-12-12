@@ -143,6 +143,43 @@ footer,
 .objective small,
 .game-top,
 .game-bottom,
+#errands,
+#shop {
+  position: absolute;
+  font: 500 10px/1.6 var(--mono);
+  letter-spacing: 0.08em;
+  color: #d8d2bc;
+  background: rgba(8, 8, 8, 0.62);
+  border: 1px solid #ffffff22;
+  padding: 8px 10px;
+  pointer-events: none;
+}
+#errands {
+  top: 54px;
+  left: 14px;
+}
+#errands b,
+#shop i {
+  color: #e0b860;
+  font-style: normal;
+}
+#shop {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -120%);
+  min-width: 300px;
+}
+#shop p {
+  margin: 0 0 6px;
+  color: #c9a3a3;
+}
+#shop .cash {
+  margin: 6px 0 0;
+  color: #9a9a8a;
+}
+#shop small {
+  color: #8a8a7a;
+}
 #notice,
 #interact {
   font: 500 10px var(--mono);
