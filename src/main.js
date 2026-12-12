@@ -1,3 +1,4 @@
+import { controller } from "./gamepad.js";
 import { haunting, pressure } from "./haunting.js";
 import "./style.css";
 import { createWorld } from "./world.js";
@@ -203,6 +204,15 @@ function show(kind, title, html, actions) {
   if (!dialog.open) dialog.showModal();
   $("dialog-actions").firstElementChild?.focus();
 }
+const input = controller(), pad = input.state;
+const xbox = [
+  ["Mover / olhar", "Analógicos E / D"],
+  ["Correr", "LB, RT ou LS"],
+  ["Interagir / lanterna", "A / X"],
+  ["Salto do caçador", "Y"],
+  ["Comprar", "↑ ↓ ← →"],
+  ["Pausar / voltar", "Menu / B"],
+];
 const controls = isTouch()
   ? [
       ["Mover", "Controle esquerdo"],
@@ -223,7 +233,7 @@ $("show-controls").onclick = () =>
   show(
     "controls",
     "Controles",
-    controls
+    (pad.active ? xbox : [...controls, ["Controle Xbox", "USB / Bluetooth"], ...xbox])
       .map(
         ([a, b]) => '<div class="keyrow">' + a + "<kbd>" + b + "</kbd></div>",
       )
@@ -273,7 +283,7 @@ function clearInput() {
   $("stick").firstElementChild.style.transform = "";
 }
 function lock() {
-  if (isTouch() || !game.requestPointerLock) return;
+  if (pad.active || isTouch() || !game.requestPointerLock) return;
   try {
     const p = game.requestPointerLock();
     p?.catch(() => {});
@@ -635,7 +645,7 @@ function openShop() {
   box.hidden = false;
   box.innerHTML =
     "<p>" + greet() + "</p>" +
-    ITEMS.map((it, i) => "<div><kbd>" + (i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></div>").join("") +
+    ITEMS.map((it, i) => "<div><kbd>" + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></div>").join("") +
     "<p class=\"cash\">No bolso: R$ " + e.cash + " • afaste-se para sair</p>";
   sound.tone(220, 0.12, 0.12);
 }
@@ -910,8 +920,8 @@ function hunterControl(dt) {
     const f =
       Number(keys.has("KeyW") || keys.has("ArrowUp")) -
       Number(keys.has("KeyS") || keys.has("ArrowDown")) -
-      touch.y;
-    const r = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x,
+      (touch.y + pad.y);
+    const r = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x + pad.x,
       len = Math.max(1, Math.hypot(f, r));
     const speed = (2.5 + s.pages.size * 0.2) / len;
     vx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed;
@@ -1055,9 +1065,9 @@ function targeting() {
   button.hidden = near === null;
   if (near !== null)
     button.textContent =
-      (isTouch() ? "" : "[E]  ") +
+      (pad.active ? "[A]  " : isTouch() ? "" : "[E]  ") +
       (near === "clerk"
-        ? s.errands.shop ? "Comprar: teclas 1 a 4" : "Falar com o atendente"
+        ? s.errands.shop ? (pad.active ? "Comprar com o direcional" : "Comprar: teclas 1 a 4") : "Falar com o atendente"
         : String(near).startsWith("car-")
         ? "Revistar o carro"
         : String(near).startsWith("pump-")
@@ -1202,6 +1212,7 @@ function update(dt) {
     } else if (before > 20 && s.battery * 100 <= 20) note("Pilhas fracas.", 3);
     if (Math.ceil(s.battery * 100) !== before) lampLabel();
   }
+  if (pad.yaw || pad.pitch) look(pad.yaw * dt * 1080, pad.pitch * dt * 815);
   s.yaw +=
     ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) *
     dt *
@@ -1210,14 +1221,14 @@ function update(dt) {
     ? 0
     : Number(keys.has("KeyW") || keys.has("ArrowUp")) -
     Number(keys.has("KeyS") || keys.has("ArrowDown")) -
-    touch.y;
+    (touch.y + pad.y);
   const r = s.dead
       ? 0
-      : Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x,
+      : Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x + pad.x,
     len = Math.max(1, Math.hypot(f, r));
   const moving = Math.abs(f) + Math.abs(r) > 0.05,
     running =
-      moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.run);
+      moving && (keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.run || pad.run);
   const { world: physics, player, enemy } = s.physics;
   const speed = (running ? sprintSpeed(s.stamina) : WALK) / len;
   const vx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed;
@@ -1382,6 +1393,62 @@ function draw(alpha) {
   sound.interference(noise);
   world.renderTape(s.time, reducedMotion.matches, false, noise, echo);
 }
+// Continua lendo o controle mesmo quando a simulação está pausada.
+function pollController() {
+  let devices;
+  try {
+    devices = navigator.getGamepads();
+  } catch {
+    // A página pode estar incorporada sem permissão para controles.
+    input.poll([]);
+    return;
+  }
+  requestAnimationFrame(pollController);
+  const used = pad.active;
+  const { hit, lost } = input.poll(devices, document.hidden || !document.hasFocus());
+  if (lost && used && mode === "playing" && !dialog.open) return pause();
+  if (pad.active !== used) document.body.classList.toggle("using-pad", pad.active);
+  if (!hit.some(Boolean)) return;
+  if (dialog.open || mode === "menu") {
+    if (dialog.open && (hit[1] || (hit[9] && dialogKind === "pause"))) {
+      if (dialogKind === "pause") $("dialog-actions").firstElementChild.click();
+      else closeDialog();
+      return;
+    }
+    if (dialog.open && dialogKind === "controls" && (hit[12] || hit[13])) {
+      dialog.scrollBy(0, hit[12] ? -120 : 120);
+      return;
+    }
+    const root = dialog.open ? $("dialog-actions") : document;
+    const buttons = [...root.querySelectorAll("button:enabled")].filter(b => b.getClientRects().length);
+    const current = buttons.includes(document.activeElement) ? document.activeElement :
+      dialog.open ? buttons[0] : $("start");
+    const step = hit[12] || hit[14] ? -1 : hit[13] || hit[15] ? 1 : 0;
+    if (step) {
+      const next = buttons[(buttons.indexOf(current) + step + buttons.length) % buttons.length];
+      next?.focus();
+    } else if (hit[0] || hit[9]) current?.click();
+    return;
+  }
+  if (mode !== "playing") return;
+  if (hit[9]) return pause();
+  if (hit[2]) light();
+  if (hit[3]) hunterJump();
+  if (session.errands?.shop) {
+    if (hit[1]) return closeShop();
+    const item = hit.slice(12, 16).indexOf(true);
+    if (item >= 0) buy(item);
+  } else if (hit[0]) interact();
+}
+if (navigator.getGamepads && window.isSecureContext) requestAnimationFrame(pollController);
+function leaveController() {
+  document.body.classList.remove("using-pad");
+  pad.active = false;
+  if (mode === "playing" && !document.hidden) sound.wake();
+}
+document.addEventListener("keydown", leaveController);
+document.addEventListener("pointerdown", leaveController);
+
 function run() {
   last = performance.now();
   let accumulator = 0;

@@ -958,3 +958,8 @@ body.playing {
 #coop-wait:empty {
   display: none;
 }
+
+.using-pad button:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
