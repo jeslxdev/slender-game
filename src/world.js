@@ -17,6 +17,7 @@ import {
 import { MAP } from "./maps.js";
 import { THEMES, officeProp } from "./themes.js";
 import { pageTexture, wallMarks, floorLitter } from "./dread.js";
+import { createLeaves, createFootprints, swayMaterials, tickWind, gust } from "./nature.js";
 
 const theme = THEMES[MAP.theme.kind] || null;
 
@@ -284,8 +285,8 @@ export function createWorld(host) {
   const add = {
     center,
     box,
-    cone(radius, height, x, y, z, material) {
-      const geo = new T.ConeGeometry(radius, height, 5).translate(x, y, z);
+    cone(radius, height, x, y, z, material, sides = 5, turn = 0) {
+      const geo = new T.ConeGeometry(radius, height, sides).rotateY(turn).translate(x, y, z);
       if (!boxes.has(material)) boxes.set(material, []);
       boxes.get(material).push(geo.toNonIndexed());
       geo.dispose();
@@ -484,6 +485,43 @@ export function createWorld(host) {
     }),
   );
   wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
+  // Copas, galhos e toldos balançam; folhas e papéis soltos voam.
+  if (theme)
+    swayMaterials([
+      props.pine,
+      props.pineDark,
+      props.pineSnow,
+      props.snowCap,
+      props.deadwood,
+      props.ice,
+      props.awningRed,
+      props.awningBlue,
+      props.tent,
+    ]);
+  const kind = MAP.theme.kind;
+  const leaves =
+    kind === "forest"
+      ? createLeaves(scene, {
+          kind: "leaf",
+          count: 340,
+          free,
+          tile: TILE,
+          canvasTexture,
+          palette: [0x7a4a1c, 0x5c3a18, 0x8f5d22, 0x4b4a22, 0x6b2f17],
+        })
+      : kind === "market"
+        ? createLeaves(scene, {
+            kind: "trash",
+            count: 90,
+            free,
+            tile: TILE,
+            canvasTexture,
+            palette: [0xd8d0b8, 0xb9b098, 0x9a8f78],
+          })
+        : null;
+  const footprints = kind === "snow" ? createFootprints(scene, canvasTexture) : null;
+  let natureClock = performance.now(),
+    lastEye = new T.Vector3();
   floorLitter(scene, MAP.theme.kind, PLAN, center, TILE, canvasTexture, rng);
   const flash = { value: 0 },
     lampOrigin = { value: new T.Vector3() },
@@ -780,9 +818,17 @@ export function createWorld(host) {
       pos = flakes.geometry.attributes.position;
     flakes.position.set(camera.position.x, 0, camera.position.z);
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i) + dt * air.wind * (1 + Math.sin(now * 0.0007 + i) * 0.4),
-        y = pos.getY(i) - dt * air.fall * (1 + (i % 7) * 0.12),
-        z = pos.getZ(i) + dt * air.wind * 0.35;
+      // Rajadas e redemoinhos: cada floco segue um campo de vento que muda.
+      const t = now / 1000,
+        g = gust(t),
+        px = pos.getX(i),
+        pz = pos.getZ(i),
+        py = pos.getY(i);
+      const swirl = Math.sin(t * 1.3 + i * 0.37 + pz * 0.4),
+        curl = Math.cos(t * 1.1 + i * 0.71 + px * 0.4);
+      let x = px + dt * (air.wind * g + swirl * air.wind * 0.35),
+        y = py - dt * air.fall * (0.7 + (i % 7) * 0.1 + Math.abs(curl) * 0.3),
+        z = pz + dt * (air.wind * 0.3 * g + curl * air.wind * 0.3);
       if (y < 0) y += 6;
       if (x > half) x -= spread;
       if (x < -half) x += spread;
@@ -847,6 +893,16 @@ export function createWorld(host) {
     }
     snowfall();
     flicker();
+    const now = performance.now(),
+      dt = Math.min(0.05, (now - natureClock) / 1000);
+    natureClock = now;
+    const t = now / 1000;
+    tickWind(t);
+    const eye = camera.position,
+      stride = Math.hypot(eye.x - lastEye.x, eye.z - lastEye.z) / Math.max(dt, 0.001);
+    lastEye.copy(eye);
+    if (leaves) leaves.update(dt, t, eye, stride);
+    if (footprints && avatar.root.visible) footprints.update(t, eye, camera.rotation.y);
     renderer.render(scene, camera);
   }
   const aim = new T.Vector3();

@@ -167,10 +167,24 @@ export const THEMES = {
         cz = add.center(z) + (random() - 0.5) * 1.2,
         tall = 5.5 + random() * 3.5;
       if (random() < 0.55) {
-        // Pinheiro low-poly: tronco e três cones de cinco faces.
-        add.box(0.36, tall * 0.5, 0.36, cx, tall * 0.25, cz, mats.bark);
-        for (let k = 0; k < 3; k++)
-          add.cone(1.9 - k * 0.45, tall * 0.34, cx, tall * (0.42 + k * 0.17), cz, k ? mats.pine : mats.pineDark);
+        // Pinheiro: tronco fino com raízes e cinco camadas de galhos,
+        // cada uma um pouco torta e girada em relação à de baixo.
+        add.cyl(0.2, tall * 0.62, cx, tall * 0.31, cz, mats.bark, 0, 0, 6);
+        for (let k = 0; k < 3; k++) {
+          const a = random() * Math.PI * 2;
+          add.tilt(0.12, 0.12, 0.9, cx + Math.cos(a) * 0.35, 0.05, cz + Math.sin(a) * 0.35, mats.bark, 0.15, -a + Math.PI / 2, 0);
+        }
+        for (let k = 0; k < 5; k++)
+          add.cone(
+            2.15 - k * 0.38,
+            tall * 0.24,
+            cx + (random() - 0.5) * 0.25,
+            tall * (0.32 + k * 0.135),
+            cz + (random() - 0.5) * 0.25,
+            k % 2 ? mats.pine : mats.pineDark,
+            7,
+            random() * Math.PI,
+          );
       } else {
         // Árvore morta, só galhos secos.
         deadTree(add, cx, cz, random, mats, tall * 0.85);
