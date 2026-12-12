@@ -34,6 +34,7 @@ import {
   SPAWN,
   ENEMY_START,
   PAGES,
+  PLAN,
   center,
   pathBetween,
   pursuitTiles,
@@ -334,7 +335,17 @@ function start() {
     remote: new Map(),
     netClock: 0,
     netEnemy: null,
+    // Modo caçador: o anfitrião controla o Slender.
+    hunted: net.active && net.room.mode === "hunter",
+    hunter: net.active && net.room.mode === "hunter" && net.host,
+    jump: 10,
+    hudClock: 0,
   };
+  if (session.hunted) session.hunt = true;
+  if (session.hunter) {
+    session.dead = true;
+    session.light = false;
+  }
   if (peers) peers.clear();
   world.notes.forEach((m) => (m.visible = true));
   world.batteries.forEach((b) => (b.visible = true));
@@ -359,7 +370,14 @@ function start() {
   sound.wake();
   sound.level(true);
   lock();
-  note("Recupere as 8 páginas e volte à porta de saída.", 5);
+  note(
+    session.hunter
+      ? "Você é o Slender. Pegue todos antes que escapem. [Q] salta para perto de alguém."
+      : session.hunted
+        ? "O Slender é outro jogador. Recupere as páginas e use a lanterna para atordoá-lo."
+        : "Recupere as 8 páginas e volte à porta de saída.",
+    6,
+  );
   run();
 }
 $("start").onclick = start;
@@ -450,13 +468,24 @@ function finish(win, reason = "") {
     unlock();
     sound.level(false);
     clearInput();
+    const hunter = session.hunter;
     show(
       "result",
-      win ? "O grupo escapou" : "Sinal perdido",
+      hunter
+        ? win
+          ? "Eles escaparam"
+          : "Você pegou todos"
+        : win
+          ? "O grupo escapou"
+          : "Sinal perdido",
       "<p>" +
-        (win
-          ? reason || "Alguém do grupo abriu a porta de saída."
-          : "A figura alcançou todo o grupo.") +
+        (hunter
+          ? win
+            ? reason || "Um sobrevivente abriu a porta de saída."
+            : "Nenhum sobrevivente saiu da floresta de corredores."
+          : win
+            ? reason || "Alguém do grupo abriu a porta de saída."
+            : "A figura alcançou todo o grupo.") +
         '</p><div class="keyrow">Páginas recuperadas<kbd>' +
         session.pages.size +
         ' / 8</kbd></div><div class="keyrow">Tempo de exploração<kbd>' +
@@ -607,6 +636,7 @@ document.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === "KeyF") light();
+  if (e.code === "KeyQ" || e.code === "Space") hunterJump();
   if (e.code === "KeyE") interact();
   if (e.code === "KeyP" || e.code === "Escape") pause();
 });
@@ -786,11 +816,95 @@ function netTick(dt) {
   if (net.host) {
     net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size });
     const alive = !s.dead || [...s.remote.values()].some((p) => p.alive !== false);
-    if (!alive) {
+    if (!alive && s.time > 3 && s.remote.size) {
       net.send({ k: "lost" });
       finish(false);
     }
   }
+}
+// Caçador: anda com o Slender pelas teclas, pega quem encostar e é
+// atordoado quando uma lanterna o ilumina por tempo demais.
+function hunterControl(dt) {
+  const s = session;
+  s.grace = Math.max(0, s.grace - dt);
+  s.jump = Math.max(0, s.jump - dt);
+  const lit = [...s.remote.values()].some((p) => p.alive !== false && p.look);
+  s.gaze = lit ? s.gaze + dt : Math.max(0, s.gaze - dt * 0.5);
+  s.interference = Math.min(1, s.gaze / 1.4);
+  if (s.gaze > 1.4) {
+    s.gaze = 0;
+    banish();
+    note("Uma lanterna te expulsou. Espere para voltar.", 3);
+  }
+  let vx = 0,
+    vz = 0;
+  if (s.grace <= 0) {
+    const f =
+      Number(keys.has("KeyW") || keys.has("ArrowUp")) -
+      Number(keys.has("KeyS") || keys.has("ArrowDown")) -
+      touch.y;
+    const r = Number(keys.has("KeyD")) - Number(keys.has("KeyA")) + touch.x,
+      len = Math.max(1, Math.hypot(f, r));
+    const speed = (2.5 + s.pages.size * 0.2) / len;
+    vx = (r * Math.cos(s.yaw) - f * Math.sin(s.yaw)) * speed;
+    vz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
+  }
+  drive(s.physics.enemy, vx, vz, 20);
+  for (const [id, p] of s.remote) {
+    if (p.alive === false || s.grace > 0) continue;
+    if (Math.hypot(p.x - s.enemyX, p.z - s.enemyZ) < 0.95) {
+      p.alive = false;
+      net.send({ k: "caught", id });
+      sound.tone(60, 0.5, 0.25);
+      const name = net.room?.players.find((x) => x.id === id)?.name || "Um jogador";
+      note(name + " foi pego.", 3);
+    }
+  }
+  s.hudClock -= dt;
+  if (s.hudClock <= 0) {
+    s.hudClock = 0.25;
+    const alive = [...s.remote.values()].filter((p) => p.alive !== false).length;
+    $("lamp-state").textContent =
+      "SLENDER • " +
+      alive +
+      " VIVO(S) • " +
+      (s.grace > 0
+        ? "ATORDOADO"
+        : s.jump > 0
+          ? "SALTO EM " + Math.ceil(s.jump) + "s"
+          : "SALTO PRONTO [Q]");
+  }
+}
+// Leva o caçador para longe de todos os sobreviventes.
+function banish() {
+  const s = session,
+    people = [...s.remote.values()].filter((p) => p.alive !== false),
+    tiles = [];
+  PLAN.forEach((row, z) =>
+    [...row].forEach((v, x) => {
+      if (v !== ".") return;
+      const far = people.every((p) => Math.hypot(center(x) - p.x, center(z) - p.z) > TILE * 6);
+      if (far) tiles.push([x, z]);
+    }),
+  );
+  if (!tiles.length) return;
+  const [x, z] = tiles[Math.floor(Math.random() * tiles.length)];
+  s.enemyX = center(x);
+  s.enemyZ = center(z);
+  place(s.physics.enemy, s.enemyX, s.enemyZ);
+  s.grace = 3;
+}
+// Salto: reaparece escondido perto de um sobrevivente ao acaso.
+function hunterJump() {
+  const s = session;
+  if (!s.hunter || s.jump > 0 || s.grace > 0) return;
+  const people = [...s.remote.values()].filter((p) => p.alive !== false);
+  if (!people.length) return;
+  const p = people[Math.floor(Math.random() * people.length)];
+  relocate({ x: p.x, z: p.z });
+  s.grace = 0.8;
+  s.jump = 28 - s.pages.size;
+  sound.tone(52, 0.6, 0.18);
 }
 function setPower(on, next) {
   const s = session;
@@ -988,7 +1102,8 @@ function update(dt) {
   const vz = (-r * Math.sin(s.yaw) - f * Math.cos(s.yaw)) * speed;
   const traction = grounded(physics, player) ? 1 : 0.22;
   drive(player, vx, vz, (moving ? 18 : 26) * traction);
-  if (!s.coop || net.host) chase(dt);
+  if (s.hunter) hunterControl(dt);
+  else if (!s.coop || net.host) chase(dt);
   else follow();
   if (mode !== "playing") return;
   physics.step(dt);
@@ -1042,6 +1157,7 @@ function update(dt) {
     Math.cos(heading - s.enemyYaw),
   );
   s.enemyYaw += turn * (1 - Math.exp(-10 * dt));
+  if (s.hunter) s.enemyYaw = s.yaw + Math.PI;
 }
 function draw(alpha) {
   const s = session,
@@ -1050,15 +1166,20 @@ function draw(alpha) {
   const motion = reducedMotion.matches ? 0 : s.gait;
   const sway = Math.sin(s.phase) * 0.02 * motion;
   const rise = (0.45 - Math.cos(2 * s.phase) * 0.55) * 0.046 * motion;
-  const eye =
-    interpolate(player.previousPosition.y, player.position.y) -
-    player.height / 2 +
-    1.58;
+  const eye = s.hunter
+    ? 2.3
+    : interpolate(player.previousPosition.y, player.position.y) -
+      player.height / 2 +
+      1.58;
   const effort = Math.max(0, 1 - s.stamina.reserve / READY_AT);
   s.breathClock = sound.breathe(effort, s.breathClock);
   const lift = chestLift(s.restPhase, s.breathClock, effort);
-  const x = interpolate(player.previousPosition.x, s.x),
-    z = interpolate(player.previousPosition.z, s.z);
+  const x = s.hunter
+      ? interpolate(enemy.previousPosition.x, s.enemyX)
+      : interpolate(player.previousPosition.x, s.x),
+    z = s.hunter
+      ? interpolate(enemy.previousPosition.z, s.enemyZ)
+      : interpolate(player.previousPosition.z, s.z);
   const eyeOffset = 0.055 + 0.105 * Math.max(0, -Math.sin(s.pitch));
   world.camera.position.set(
     x + Math.cos(s.yaw) * sway - eyeOffset * Math.sin(s.yaw),
@@ -1082,7 +1203,11 @@ function draw(alpha) {
   // Com pouca carga a luz enfraquece e falha.
   const weak = s.battery < 0.2,
     flicker = weak && Math.random() < 0.08 + (0.2 - s.battery) * 0.6;
-  world.flash.value = s.light && !flicker ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1) : 0;
+  world.flash.value = s.hunter
+    ? 0.7
+    : s.light && !flicker
+      ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1)
+      : 0;
   world.avatar.pose({
     x,
     y: eye - 1.58,
@@ -1099,6 +1224,11 @@ function draw(alpha) {
     reduced: reducedMotion.matches,
     physics: s.physics,
   });
+  if (s.hunter) {
+    // O caçador vê pelos olhos do Slender: sem braço e sem o próprio corpo.
+    world.avatar.root.visible = false;
+    world.enemy.visible = false;
+  }
   const percent = Math.floor(s.stamina.reserve * 100);
   const meter = $("stamina-meter");
   const state = s.stamina.exhausted ? "RECUPERANDO" : "FÔLEGO";

@@ -115,6 +115,14 @@ function render() {
       return li;
     }),
   );
+  for (const [id, mode] of [["coop-mode-coop", "coop"], ["coop-mode-hunter", "hunter"]]) {
+    $(id).setAttribute("aria-checked", String(room.mode === mode));
+    $(id).disabled = !net.host;
+  }
+  $("coop-mode-help").textContent =
+    room.mode === "hunter"
+      ? "O anfitrião é o Slender. Os outros fogem, recolhem as páginas e usam as lanternas para atordoá-lo."
+      : "Todos juntos contra o Slender. Páginas, pilhas e energia são do grupo.";
   $("coop-start").hidden = !net.host;
   $("coop-start").disabled = room.players.length < 2;
   $("coop-wait").hidden = net.host;
@@ -145,6 +153,8 @@ export function setupLobby() {
     request({ t: "join", code });
   };
   $("coop-code").onkeydown = (e) => e.key === "Enter" && $("coop-join").click();
+  $("coop-mode-coop").onclick = () => net.ws?.send(JSON.stringify({ t: "mode", mode: "coop" }));
+  $("coop-mode-hunter").onclick = () => net.ws?.send(JSON.stringify({ t: "mode", mode: "hunter" }));
   $("coop-start").onclick = () => net.ws?.send(JSON.stringify({ t: "start" }));
   $("coop-leave").onclick = leaveRoom;
   const invite = new URLSearchParams(location.search).get("sala");

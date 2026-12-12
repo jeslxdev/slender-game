@@ -37,6 +37,7 @@ function announce(room) {
       you: p.id,
       host: room.host,
       map: room.map,
+      mode: room.mode,
       started: room.started,
       players,
     });
@@ -80,6 +81,7 @@ wss.on("connection", (ws) => {
         host: ws.id,
         map: MAPS.has(msg.map) ? msg.map : "nivel0",
         started: false,
+        mode: "coop",
         players: new Map(),
       };
       rooms.set(room.code, room);
@@ -106,6 +108,12 @@ wss.on("connection", (ws) => {
       const room = rooms.get(ws.room);
       if (!room || room.host !== ws.id || room.started || !MAPS.has(msg.map)) return;
       room.map = msg.map;
+      announce(room);
+    } else if (msg.t === "mode") {
+      // "hunter": o anfitrião joga como o Slender contra os outros.
+      const room = rooms.get(ws.room);
+      if (!room || room.host !== ws.id || room.started) return;
+      room.mode = msg.mode === "hunter" ? "hunter" : "coop";
       announce(room);
     } else if (msg.t === "msg") {
       const room = rooms.get(ws.room);
