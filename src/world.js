@@ -493,6 +493,37 @@ export function createWorld(host) {
     sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
   });
+  // Pilhas sobressalentes: quatro pontos do mapa longe do início e das páginas.
+  const batteries = (() => {
+    const pick = rng(613),
+      taken = PAGES.map(([x, z]) => [x, z]).concat([SPAWN, EXIT]),
+      spots = [];
+    const tiles = [];
+    PLAN.forEach((row, z) =>
+      [...row].forEach((v, x) => v === "." && tiles.push([x, z])),
+    );
+    for (let tries = 0; spots.length < 4 && tries < 2000; tries++) {
+      const [x, z] = tiles[Math.floor(pick() * tiles.length)];
+      if (taken.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 4)) continue;
+      spots.push([x, z]);
+      taken.push([x, z]);
+    }
+    const body = mat(0x2a2a26),
+      cap = mat(0xd9b23c);
+    return spots.map(([x, z]) => {
+      const group = new T.Group();
+      for (const dx of [-0.05, 0.05]) {
+        const cell = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.16, 6), body);
+        cell.position.set(dx, 0.08, 0);
+        const top = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.05, 6), cap);
+        top.position.set(dx, 0.17, 0);
+        group.add(cell, top);
+      }
+      group.position.set(center(x), 0.02, center(z));
+      scene.add(group);
+      return group;
+    });
+  })();
   const door = mountPoint(...EXIT);
   panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
@@ -671,6 +702,7 @@ export function createWorld(host) {
     illuminates,
     pose,
     notes,
+    batteries,
     door,
     exitSign,
     flash,

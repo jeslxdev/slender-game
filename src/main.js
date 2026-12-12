@@ -294,6 +294,10 @@ function start() {
     restPhase: 0,
     pages: new Set(),
     light: true,
+    // Carga da lanterna (1 = cheia); dura uns dois minutos e meio ligada.
+    battery: 1,
+    batteries: new Set(),
+    stalk: 0,
     time: 0,
     phase: 0,
     gait: 0,
@@ -310,6 +314,8 @@ function start() {
     grace: 0,
   };
   world.notes.forEach((m) => (m.visible = true));
+  world.batteries.forEach((b) => (b.visible = true));
+  lampLabel();
   world.enemy.visible = false;
   world.pose(0, 0);
   world.exitSign.material.color.setHex(0xffffff);
@@ -477,10 +483,23 @@ $("touch-run").onpointerdown = (e) => {
   e.currentTarget.setPointerCapture(e.pointerId);
 };
 $("touch-run").onlostpointercapture = () => (touch.run = false);
-function light() {
-  session.light = !session.light;
+const DRAIN = 1 / 150;
+function lampLabel() {
+  const s = session;
   $("lamp-state").textContent =
-    "LANTERNA " + (session.light ? "LIGADA" : "DESLIGADA");
+    "LANTERNA " +
+    (s.battery <= 0 ? "SEM PILHAS" : s.light ? "LIGADA" : "DESLIGADA") +
+    " • " +
+    Math.ceil(s.battery * 100) +
+    "%";
+}
+function light() {
+  if (!session.light && session.battery <= 0) {
+    note("Sem pilhas. Procure outras pelo mapa.", 3);
+    return;
+  }
+  session.light = !session.light;
+  lampLabel();
 }
 $("touch-light").onclick = light;
 document.addEventListener("keydown", (e) => {
@@ -543,7 +562,16 @@ function chase(dt) {
     targetVZ = 0;
   s.gaze = watching ? s.gaze + dt : 0;
   s.grace = Math.max(0, s.grace - dt);
-  if (s.gaze > 1.1) {
+  // Fora de vista ele vai atrás: reaparece mais perto, cada vez mais cedo.
+  s.stalk = !inSight && d > 10 ? s.stalk + dt : 0;
+  if (s.stalk > 24 - s.pages.size * 2) {
+    s.stalk = 0;
+    relocate();
+    s.grace = 1.2;
+    sound.tone(52, 0.6, 0.18);
+  }
+  // Com mais páginas é preciso iluminar o rosto por mais tempo.
+  if (s.gaze > 1.1 + s.pages.size * 0.08) {
     relocate();
     sound.tone(74, 0.4, 0.24);
     note("A figura recuou.", 2);
@@ -577,7 +605,7 @@ function chase(dt) {
         tz = wz - s.enemyZ;
       const scale = Math.min(
         1 / dt,
-        (1.3 + s.pages.size * 0.19) / Math.max(0.001, Math.hypot(tx, tz)),
+        (1.3 + s.pages.size * 0.27) / Math.max(0.001, Math.hypot(tx, tz)),
       );
       targetVX = tx * scale;
       targetVZ = tz * scale;
@@ -593,6 +621,10 @@ function targeting() {
     targets = world.notes
       .map((m, i) => ({ x: m.position.x, z: m.position.z, id: i }))
       .filter((p) => !s.pages.has(p.id));
+  world.batteries.forEach((b, i) => {
+    if (!s.batteries.has(i))
+      targets.push({ x: b.position.x, z: b.position.z, id: "bat-" + i });
+  });
   targets.push({ ...world.door, id: "exit" });
   near = null;
   let best = 2.25;
@@ -619,7 +651,9 @@ function targeting() {
         ? s.pages.size === 8
           ? "Abrir saída"
           : "Inspecionar saída"
-        : "Recolher página");
+        : String(near).startsWith("bat-")
+          ? "Pegar pilhas"
+          : "Recolher página");
 }
 function interact() {
   if (mode !== "playing") return;
@@ -629,6 +663,17 @@ function interact() {
   if (near === "exit") {
     if (s.pages.size === 8) finish(true);
     else note("Porta trancada • " + s.pages.size + " / 8 páginas");
+    return;
+  }
+  if (String(near).startsWith("bat-")) {
+    const i = Number(near.slice(4));
+    s.batteries.add(i);
+    world.batteries[i].visible = false;
+    s.battery = Math.min(1, s.battery + 0.6);
+    sound.tone(880, 0.08, 0.12);
+    note("Pilhas trocadas • lanterna " + Math.ceil(s.battery * 100) + "%", 3);
+    lampLabel();
+    targeting();
     return;
   }
   const id = near;
@@ -662,6 +707,15 @@ function update(dt) {
   const s = session;
   s.time += dt;
   trackTick(s.time);
+  if (s.light) {
+    const before = Math.ceil(s.battery * 100);
+    s.battery = Math.max(0, s.battery - dt * DRAIN);
+    if (s.battery <= 0) {
+      s.light = false;
+      note("As pilhas acabaram.", 3);
+    } else if (before > 20 && s.battery * 100 <= 20) note("Pilhas fracas.", 3);
+    if (Math.ceil(s.battery * 100) !== before) lampLabel();
+  }
   s.yaw +=
     ((keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0)) *
     dt *
@@ -770,7 +824,10 @@ function draw(alpha) {
   world.enemy.rotation.y = s.enemyYaw;
   if (world.enemy.visible)
     world.pose(s.enemyPhase, s.enemyGait, s.time, s.interference);
-  world.flash.value = s.light ? 1.5 : 0;
+  // Com pouca carga a luz enfraquece e falha.
+  const weak = s.battery < 0.2,
+    flicker = weak && Math.random() < 0.08 + (0.2 - s.battery) * 0.6;
+  world.flash.value = s.light && !flicker ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1) : 0;
   world.avatar.pose({
     x,
     y: eye - 1.58,
