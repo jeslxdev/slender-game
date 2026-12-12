@@ -348,7 +348,6 @@ function start() {
   near = null;
   clearInput();
   counter();
-  $("lamp-state").textContent = "LANTERNA LIGADA";
   document.body.classList.add("playing");
   game.classList.remove("captured", "blackout");
   game.inert = false;
