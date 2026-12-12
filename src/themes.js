@@ -342,3 +342,41 @@ export const THEMES = {
     },
   },
 };
+
+// Nível 0: mobília de escritório abandonada encostada nas paredes.
+export function officeProp(add, x, z, random, mats, side, height) {
+  const bx = add.center(x) + side[0] * 2.1,
+    bz = add.center(z) + side[1] * 2.1,
+    yaw = Math.atan2(side[0], side[1]),
+    roll = random();
+  if (roll < 0.18) {
+    // Cadeira de escritório tombada.
+    add.tilt(0.5, 0.08, 0.5, bx, 0.25, bz, mats.chair, 1.3, yaw, 0);
+    add.tilt(0.46, 0.5, 0.07, bx, 0.3, bz + side[1] * 0.1, mats.chair, 0.2, yaw, 1.4);
+    add.cyl(0.04, 0.45, bx + 0.2, 0.2, bz, mats.metal, 0, 1.4);
+  } else if (roll < 0.34) {
+    // Arquivo de aço com uma gaveta aberta.
+    add.tilt(0.5, 1.3, 0.6, bx, 0.65, bz, mats.cabinet, 0, yaw, 0);
+    add.tilt(0.44, 0.26, 0.5, bx + side[0] * 0.3, 0.9, bz + side[1] * 0.3, mats.cabinet, 0, yaw, 0);
+    add.tilt(0.4, 0.06, 0.4, bx + side[0] * 0.3, 1.03, bz + side[1] * 0.3, mats.paperPile, 0, yaw, 0);
+  } else if (roll < 0.44) {
+    // Arquivo tombado no chão.
+    add.tilt(0.5, 0.6, 1.3, bx + side[0] * 0.2, 0.3, bz + side[1] * 0.2, mats.cabinet, 0, yaw + 0.3, 0);
+  } else if (roll < 0.54) {
+    // Placa amarela de piso molhado.
+    add.tilt(0.32, 0.6, 0.03, bx + side[0] * 0.4, 0.3, bz + side[1] * 0.4, mats.warning, 0.3, yaw, 0);
+    add.tilt(0.32, 0.6, 0.03, bx + side[0] * 0.55, 0.3, bz + side[1] * 0.55, mats.warning, -0.3, yaw, 0);
+  } else if (roll < 0.66) {
+    // Placa do forro caída e o buraco escuro no teto.
+    add.tilt(0.6, 0.02, 0.6, bx + side[0] * 0.5, 0.02, bz + side[1] * 0.5, mats.tile, 0, yaw + 0.4, 0.05);
+    add.tilt(0.6, 0.02, 0.6, bx + side[0] * 0.5, height - 0.01, bz + side[1] * 0.5, mats.void, 0, 0, 0);
+  } else if (roll < 0.72) {
+    // Bebedouro.
+    add.tilt(0.4, 0.9, 0.35, bx, 0.45, bz, mats.metal, 0, yaw, 0);
+    add.cyl(0.14, 0.4, bx, 1.1, bz, mats.waterJug, 0, 0, 8);
+  } else if (roll < 0.8) {
+    // Caixas de papelão e papéis.
+    add.tilt(0.55, 0.42, 0.45, bx, 0.21, bz, mats.carton, 0, yaw + 0.2, 0);
+    add.tilt(0.45, 0.36, 0.4, bx + 0.05, 0.6, bz, mats.carton, 0, yaw - 0.3, 0.1);
+  }
+}

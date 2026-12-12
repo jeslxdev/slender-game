@@ -15,7 +15,7 @@ import {
   SPAWN,
 } from "./level.js";
 import { MAP } from "./maps.js";
-import { THEMES } from "./themes.js";
+import { THEMES, officeProp } from "./themes.js";
 import { pageTexture, wallMarks, floorLitter } from "./dread.js";
 
 const theme = THEMES[MAP.theme.kind] || null;
@@ -315,6 +315,30 @@ export function createWorld(host) {
       material,
     );
   void plainBox;
+  if (!theme) {
+    const scatter = rng(977),
+      office = {
+        chair: mat(0x2c2d33),
+        metal: mat(0x6c6e66),
+        cabinet: mat(0x7d7a62),
+        paperPile: mat(0xd6cfb4),
+        warning: mat(0xd2a91e),
+        tile: mat(0xa8a690),
+        void: mat(0x0b0b08),
+        waterJug: mat(0x6f8fa3),
+        carton: mat(0x8a6a42),
+      };
+    PLAN.forEach((row, z) =>
+      [...row].forEach((v, x) => {
+        if (v !== "#") return;
+        const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) =>
+          free(x + dx, z + dz),
+        );
+        if (side && scatter() < 0.35)
+          officeProp(add, x, z, scatter, office, side, HEIGHT);
+      }),
+    );
+  }
   if (theme) {
     const scatter = rng(977);
     PLAN.forEach((row, z) =>
@@ -597,7 +621,32 @@ export function createWorld(host) {
     scene.add(box);
     return { x: p.x, z: p.z, lever, lamp };
   })();
+  let poweredOn = true,
+    flickerUntil = 0,
+    flickering = false;
+  function shade(scale) {
+    for (const m of powered) {
+      if (!m.userData.base) m.userData.base = m.color.clone();
+      m.color.copy(m.userData.base).multiplyScalar(scale);
+    }
+  }
+  function flicker() {
+    if (!poweredOn) return;
+    const now = performance.now();
+    if (!flickering && Math.random() < 0.0035) {
+      flickering = true;
+      flickerUntil = now + 60 + Math.random() * 260;
+    }
+    if (flickering) {
+      if (now > flickerUntil) {
+        flickering = false;
+        shade(1);
+      } else shade(Math.random() < 0.5 ? 0.45 : 0.8);
+    }
+  }
   function setPower(on) {
+    poweredOn = on;
+    flickering = false;
     for (const m of powered) {
       if (!m.userData.base) m.userData.base = m.color.clone();
       m.color.copy(m.userData.base).multiplyScalar(on ? 1 : 0.18);
@@ -673,8 +722,17 @@ export function createWorld(host) {
   enemy.add(shadow);
   // Neve: partículas que acompanham a câmera e caem na diagonal com o vento.
   let flakes = null;
-  if (theme?.snow) {
-    const count = 2600,
+  // Partículas no ar de cada mapa: neve, garoa, cinza ou poeira.
+  const AIR = {
+    snow: { count: 2600, size: 0.06, color: 0xffffff, opacity: 0.85, fall: 1.6, wind: 3.2 },
+    market: { count: 1600, size: 0.03, color: 0x9aa6b8, opacity: 0.5, fall: 7, wind: 1.2 },
+    forest: { count: 500, size: 0.045, color: 0x8a8478, opacity: 0.6, fall: 0.35, wind: 0.3 },
+    office: { count: 450, size: 0.022, color: 0xe8dfb0, opacity: 0.4, fall: 0.06, wind: 0.08 },
+    garage: { count: 450, size: 0.025, color: 0xc9b48a, opacity: 0.4, fall: 0.08, wind: 0.1 },
+  };
+  const air = AIR[MAP.theme.kind];
+  if (air) {
+    const count = air.count,
       spread = 22,
       pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -686,9 +744,15 @@ export function createWorld(host) {
     geo.setAttribute("position", new T.BufferAttribute(pos, 3));
     flakes = new T.Points(
       geo,
-      new T.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.85 }),
+      new T.PointsMaterial({
+        color: air.color,
+        size: air.size,
+        transparent: true,
+        opacity: air.opacity,
+        depthWrite: false,
+      }),
     );
-    flakes.userData = { spread, last: performance.now() };
+    flakes.userData = { spread, last: performance.now(), air };
     scene.add(flakes);
   }
   function snowfall() {
@@ -696,16 +760,17 @@ export function createWorld(host) {
     const now = performance.now(),
       dt = Math.min(0.05, (now - flakes.userData.last) / 1000);
     flakes.userData.last = now;
-    const { spread } = flakes.userData,
+    const { spread, air } = flakes.userData,
       half = spread / 2,
       pos = flakes.geometry.attributes.position;
     flakes.position.set(camera.position.x, 0, camera.position.z);
     for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i) + dt * 3.2,
-        y = pos.getY(i) - dt * (1.6 + (i % 7) * 0.2),
-        z = pos.getZ(i) + dt * 1.1;
+      let x = pos.getX(i) + dt * air.wind * (1 + Math.sin(now * 0.0007 + i) * 0.4),
+        y = pos.getY(i) - dt * air.fall * (1 + (i % 7) * 0.12),
+        z = pos.getZ(i) + dt * air.wind * 0.35;
       if (y < 0) y += 6;
       if (x > half) x -= spread;
+      if (x < -half) x += spread;
       if (z > half) z -= spread;
       pos.setXYZ(i, x, y, z);
     }
@@ -766,6 +831,7 @@ export function createWorld(host) {
       camera.getWorldDirection(direction.value);
     }
     snowfall();
+    flicker();
     renderer.render(scene, camera);
   }
   const aim = new T.Vector3();
