@@ -1,5 +1,6 @@
 import "./style.css";
 import { createWorld } from "./world.js";
+import { MAP, MAPS, chooseMap } from "./maps.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
@@ -29,6 +30,7 @@ import {
 import {
   TILE,
   SPAWN,
+  ENEMY_START,
   PAGES,
   center,
   pathBetween,
@@ -72,7 +74,10 @@ function save(key, value) {
     /* Storage may be unavailable in private sessions. */
   }
 }
-const stored = read("limiar.archive", []),
+// Cada mapa guarda as suas páginas; o Nível 0 mantém a chave antiga.
+const archiveKey =
+  MAP.id === "nivel0" ? "limiar.archive" : "limiar.archive." + MAP.id;
+const stored = read(archiveKey, []),
   found = new Set(
     Array.isArray(stored)
       ? stored.filter((i) => Number.isInteger(i) && i >= 0 && i < PAGES.length)
@@ -150,6 +155,20 @@ document.querySelector(".brand").onclick = (e) => {
   tab("terminal");
 };
 archive();
+$("map-title").textContent = MAP.title;
+$("map-place").textContent = MAP.place;
+$("map-blurb").textContent = MAP.blurb;
+$("maps").replaceChildren(
+  ...MAPS.map((m) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = m.title;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(m.id === MAP.id));
+    b.onclick = () => m.id !== MAP.id && chooseMap(m.id);
+    return b;
+  }),
+);
 trackVisit();
 function show(kind, title, html, actions) {
   dialogKind = kind;
@@ -282,8 +301,8 @@ function start() {
     enemyPhase: 0,
     enemyGait: 0,
     enemyYaw: 0,
-    enemyX: center(1),
-    enemyZ: center(1),
+    enemyX: center(ENEMY_START[0]),
+    enemyZ: center(ENEMY_START[1]),
     hunt: false,
     interference: 0,
     path: [],
@@ -307,7 +326,7 @@ function start() {
   game.prepend(viewport);
   world.resize();
   mode = "playing";
-  trackStart();
+  trackStart(MAP.id);
   sound.wake();
   sound.level(true);
   lock();
@@ -617,7 +636,7 @@ function interact() {
   trackPage(s.pages.size, s.time);
   world.notes[id].visible = false;
   found.add(id);
-  save("limiar.archive", [...found]);
+  save(archiveKey, [...found]);
   archive();
   counter();
   sound.tone(530, 0.18, 0.19);

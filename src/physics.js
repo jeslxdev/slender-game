@@ -15,6 +15,7 @@ import {
   HEIGHT,
   PAGES,
   SPAWN,
+  ENEMY_START,
   center,
   mountPoint,
 } from "./level.js";
@@ -91,7 +92,7 @@ export function createPhysics() {
   const player = capsule(0.27, 1.76, 75),
     enemy = capsule(0.26, 2.44, 82);
   place(player, center(SPAWN[0]), center(SPAWN[1]));
-  place(enemy, center(1), center(1));
+  place(enemy, center(ENEMY_START[0]), center(ENEMY_START[1]));
   const from = new Vec3(),
     to = new Vec3(),
     hit = new RaycastResult();

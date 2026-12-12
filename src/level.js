@@ -1,85 +1,13 @@
-// Each traversable tile is one bay of the abandoned office floor.
-export const PLAN = [
-  "###########################",
-  "#.....#...........#.....#.#",
-  "#.#.#.#.##.######.#.#.#.#.#",
-  "#.#.#...#...#...#.....#.#.#",
-  "#.####.##.#.#.#.#.....#.#.#",
-  "#.........#...#.#.....#...#",
-  "#########.#####.#.#######.#",
-  "#.............#...#...#...#",
-  "#.#.#.###.###.###.###.#.###",
-  "#.#.#.......#...#...#.#...#",
-  "#.#.#.##..#.###.#.#.#.###.#",
-  "#.#.........#.....#...#...#",
-  "#.#####....##.#######.#.###",
-  "#.#...#.....#.........#...#",
-  "#.###.#.....#.####.######.#",
-  "#...#.....#.....#.....#...#",
-  "###.###.#.#####.#.#.....###",
-  "#.............#.#.#.......#",
-  "#.#...###.#.#.###.#.#####.#",
-  "#.#.......#.#.....#.....#.#",
-  "#.#...#####.##.########.#.#",
-  "#...#.......#.........#...#",
-  "###.######.######.#.#.#####",
-  "#.................#.......#",
-  "###########################",
-];
+import { MAP } from "./maps.js";
+
+// Each traversable tile is one bay of the current map (see maps.js).
+export const PLAN = MAP.plan;
 export const TILE = 3.6;
 export const HEIGHT = 3.15;
-export const SPAWN = [8, 15];
-export const EXIT = [9, 15];
-export const PAGES = [
-  [
-    8,
-    13,
-    "O zumbido",
-    "As lâmpadas continuam acesas mesmo onde os fios terminam.",
-  ],
-  [
-    1,
-    23,
-    "Carpete úmido",
-    "As pegadas atrás de mim têm um passo a mais que as minhas.",
-  ],
-  [
-    3,
-    3,
-    "Sem rosto",
-    "Vi alguém na curva do corredor. O rosto era uma mancha branca.",
-  ],
-  [
-    9,
-    1,
-    "Desvio",
-    "Marquei a parede com um risco. Encontrei o mesmo risco na sala seguinte.",
-  ],
-  [
-    25,
-    1,
-    "A frequência",
-    "Por baixo da estática, ouvi o som da minha própria respiração.",
-  ],
-  [
-    19,
-    7,
-    "Ponto cego",
-    "A câmera registra o corredor vazio. Eu ainda consigo vê-lo.",
-  ],
-  [
-    25,
-    21,
-    "O observador",
-    "Quando olho de novo, ele está um pouco mais perto.",
-  ],
-  [
-    25,
-    23,
-    "A saída",
-    "A porta de serviço fica perto de onde a gravação começou.",
-  ],
-];
+export const SPAWN = MAP.spawn;
+export const EXIT = MAP.exit;
+export const ENEMY_START = MAP.enemy;
+export const PAGES = MAP.pages;
 export const free = (x, z) => PLAN[z]?.[x] === ".";
 export const center = (n) => (n + 0.5) * TILE;
 const directions = [

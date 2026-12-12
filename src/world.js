@@ -12,7 +12,12 @@ import {
   free,
   center,
   mountPoint,
+  SPAWN,
 } from "./level.js";
+import { MAP } from "./maps.js";
+import { THEMES } from "./themes.js";
+
+const theme = THEMES[MAP.theme.kind] || null;
 
 function rng(seed) {
   return () =>
@@ -144,6 +149,17 @@ function textures() {
       g.fillRect(random() * w, random() * h, random() * 7 + 1, random() * 67);
     }
   });
+  if (theme) {
+    const tools = { grain, random };
+    const paint = (fn, w, h) => canvasTexture(w, h, (g, cw, ch) => fn(g, cw, ch, tools));
+    return {
+      wall: paint(theme.wall, 512, 512),
+      floor: paint(theme.floor, 256, 256),
+      ceiling: theme.ceiling ? paint(theme.ceiling, 256, 256) : ceiling,
+      archive,
+      service,
+    };
+  }
   return { wall, floor, ceiling, archive, service };
 }
 function sign(text, bg, fg, width = 256) {
@@ -209,10 +225,16 @@ export function createWorld(host) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   host.append(renderer.domElement);
   const scene = new T.Scene();
-  scene.background = new T.Color(0x272719);
-  scene.fog = new T.FogExp2(0x252519, 0.055);
-  scene.add(new T.HemisphereLight(0xfff0cb, 0x635b44, 1.45));
-  const rim = new T.DirectionalLight(0xfff0d7, 2.15);
+  scene.background = new T.Color(theme ? theme.background : 0x272719);
+  scene.fog = theme
+    ? new T.FogExp2(...theme.fog)
+    : new T.FogExp2(0x252519, 0.055);
+  scene.add(
+    theme
+      ? new T.HemisphereLight(...theme.hemi)
+      : new T.HemisphereLight(0xfff0cb, 0x635b44, 1.45),
+  );
+  const rim = new T.DirectionalLight(0xfff0d7, theme ? theme.rim : 2.15);
   rim.position.set(-4, 7, -3);
   scene.add(rim);
   const camera = new T.PerspectiveCamera(65, 1, 0.05, 86);
@@ -229,12 +251,65 @@ export function createWorld(host) {
     if (!boxes.has(material)) boxes.set(material, []);
     boxes.get(material).push(geo);
   }
-  const special = ["8,15", "9,13", "8,10", "20,4", "4,19"];
+  const special = theme ? [] : ["8,15", "9,13", "8,10", "20,4", "4,19"];
+  // Materiais dos adereços low-poly dos mapas novos.
+  const props = {
+    pole: mat(0x3a3a38),
+    sodium: mat(0xffc56a),
+    awningRed: mat(0x8a2f26),
+    awningBlue: mat(0x2d4f6e),
+    crate: mat(0x6b5133),
+    bark: mat(0x3a2a1c),
+    pine: mat(0x22382a),
+    pineDark: mat(0x18291e),
+    pineSnow: mat(0x50655a),
+    snowCap: mat(0xe9eff4),
+    rock: mat(0x6f7378),
+  };
+  const add = {
+    center,
+    box,
+    cone(radius, height, x, y, z, material) {
+      const geo = new T.ConeGeometry(radius, height, 5).translate(x, y, z);
+      if (!boxes.has(material)) boxes.set(material, []);
+      boxes.get(material).push(geo.toNonIndexed());
+      geo.dispose();
+    },
+  };
+  // Box e cone precisam do mesmo formato de atributos para o merge.
+  const plainBox = box;
+  function boxFlat(w, h, d, x, y, z, material) {
+    const geo = new T.BoxGeometry(w, h, d).translate(x, y, z);
+    if (!boxes.has(material)) boxes.set(material, []);
+    boxes.get(material).push(theme ? geo.toNonIndexed() : geo);
+    if (theme) geo.dispose();
+  }
+  add.box = boxFlat;
+  void plainBox;
+  if (theme) {
+    const scatter = rng(977);
+    PLAN.forEach((row, z) =>
+      [...row].forEach((v, x) => {
+        const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
+        if (v === "." && theme.lamp?.(x, z, circuit, true)) {
+          lamps.push([center(x), center(z)]);
+          theme.fixture(add, center(x), center(z), props, HEIGHT);
+        }
+        if (v === "#" && theme.prop) {
+          // Só decora blocos que fazem fronteira com o caminho.
+          const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
+            free(x + dx, z + dz),
+          );
+          if (edge || scatter() < 0.25) theme.prop(add, x, z, scatter, props);
+        }
+      }),
+    );
+  }
   const emergency = mat(0xdc9362),
     pipe = mat(0x575344);
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
-      if (v !== ".") return;
+      if (v !== "." || theme) return;
       const lx = center(x),
         lz = center(z);
       const maintenance = z >= 18,
@@ -277,13 +352,21 @@ export function createWorld(host) {
     const normal = geo.attributes.normal;
     const nx = normal.getX(0),
       nz = normal.getZ(0);
-    const maintenance = Math.floor((z + nz * 0.02) / TILE) >= 18;
-    const archive = !maintenance && Math.floor((x + nx * 0.02) / TILE) >= 16;
+    const maintenance = !theme && Math.floor((z + nz * 0.02) / TILE) >= 18;
+    const archive =
+      !theme && !maintenance && Math.floor((x + nx * 0.02) / TILE) >= 16;
+    const tint = theme ? theme.tint : [1, 1, 1];
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i),
         py = pos.getY(i),
         pz = pos.getZ(i);
-      let light = maintenance ? 0.052 : archive ? 0.068 : 0.085;
+      let light = theme
+        ? theme.baseLight
+        : maintenance
+          ? 0.052
+          : archive
+            ? 0.068
+            : 0.085;
       for (const [lx, lz] of lamps) {
         const dx = lx - px,
           dz = lz - pz,
@@ -299,17 +382,18 @@ export function createWorld(host) {
       }
       const value = Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
       colors.push(
-        value * (archive ? 0.86 : 1.04),
-        value * (maintenance ? 0.78 : 0.99),
-        value * (maintenance ? 0.6 : archive ? 0.98 : 0.81),
+        value * (archive ? 0.86 : 1.04) * tint[0],
+        value * (maintenance ? 0.78 : 0.99) * tint[1],
+        value * (maintenance ? 0.6 : archive ? 0.98 : 0.81) * tint[2],
       );
-      if (type === "wall")
-        uv.setXY(i, uv.getX(i) * (maintenance || archive ? 1 : 2), uv.getY(i));
+      const wallRepeat = theme ? theme.wallRepeat : maintenance || archive ? 1 : 2;
+      const floorScale = theme ? theme.floorScale : 2.4;
+      if (type === "wall") uv.setXY(i, uv.getX(i) * wallRepeat, uv.getY(i));
       else
         uv.setXY(
           i,
-          px / (type === "floor" ? 2.4 : 1.2),
-          pz / (type === "floor" ? 2.4 : 1.2),
+          px / (type === "floor" ? floorScale : 1.2),
+          pz / (type === "floor" ? floorScale : 1.2),
         );
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
@@ -328,7 +412,8 @@ export function createWorld(host) {
         b = center(z),
         s = TILE / 2;
       surface("floor", TILE, TILE, -Math.PI / 2, 0, a, 0, b);
-      surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
+      if (!theme?.outdoor)
+        surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
       if (!free(x, z - 1))
         surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s);
       if (!free(x, z + 1))
@@ -345,6 +430,7 @@ export function createWorld(host) {
   const avatar = createPlayer();
   scene.add(avatar.root);
   for (const [type, list] of Object.entries(geos)) {
+    if (!list.length) continue;
     const material = new T.MeshBasicMaterial({
       map: tex[type],
       vertexColors: true,
@@ -425,7 +511,7 @@ export function createWorld(host) {
     2.65,
     0.025,
     0,
-    mat(0xffffff, sign("SAÍDA", "#504e3c", "#e3dcae")),
+    mat(0xffffff, sign(MAP.exitLabel, "#504e3c", "#e3dcae", 384)),
   );
   for (const [material, list] of boxes) {
     scene.add(new T.Mesh(mergeGeometries(list), material));
@@ -463,14 +549,79 @@ export function createWorld(host) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.012;
   enemy.add(shadow);
+  // Neve: partículas que acompanham a câmera e caem na diagonal com o vento.
+  let flakes = null;
+  if (theme?.snow) {
+    const count = 2600,
+      spread = 22,
+      pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (random() - 0.5) * spread;
+      pos[i * 3 + 1] = random() * 6;
+      pos[i * 3 + 2] = (random() - 0.5) * spread;
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.BufferAttribute(pos, 3));
+    flakes = new T.Points(
+      geo,
+      new T.PointsMaterial({ color: 0xffffff, size: 0.06, transparent: true, opacity: 0.85 }),
+    );
+    flakes.userData = { spread, last: performance.now() };
+    scene.add(flakes);
+  }
+  function snowfall() {
+    if (!flakes) return;
+    const now = performance.now(),
+      dt = Math.min(0.05, (now - flakes.userData.last) / 1000);
+    flakes.userData.last = now;
+    const { spread } = flakes.userData,
+      half = spread / 2,
+      pos = flakes.geometry.attributes.position;
+    flakes.position.set(camera.position.x, 0, camera.position.z);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i) + dt * 3.2,
+        y = pos.getY(i) - dt * (1.6 + (i % 7) * 0.2),
+        z = pos.getZ(i) + dt * 1.1;
+      if (y < 0) y += 6;
+      if (x > half) x -= spread;
+      if (z > half) z -= spread;
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
+  }
+  // A abertura do menu olha do ponto inicial para o corredor mais longo.
+  const view = (() => {
+    let best = [0, -1],
+      bestLength = 0;
+    for (const [dx, dz] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+      let n = 0;
+      while (n < 6 && free(SPAWN[0] + dx * (n + 1), SPAWN[1] + dz * (n + 1))) n++;
+      if (n > bestLength) (bestLength = n), (best = [dx, dz]);
+    }
+    return { dir: best, length: Math.max(1, bestLength) };
+  })();
   function preview() {
     avatar.root.visible = false;
     pose(0, 0);
     camera.fov = 69;
-    camera.position.set(center(8) - 0.65, 1.52, center(15) + 0.9);
-    camera.lookAt(center(8) + 1.8, 1.65, center(13));
+    const [dx, dz] = view.dir,
+      reach = Math.min(view.length, 3);
+    camera.position.set(
+      center(SPAWN[0]) - dx * 1.2 + dz * 0.6,
+      1.52,
+      center(SPAWN[1]) - dz * 1.2 - dx * 0.6,
+    );
+    camera.lookAt(
+      center(SPAWN[0] + dx * reach),
+      1.65,
+      center(SPAWN[1] + dz * reach),
+    );
     camera.updateProjectionMatrix();
-    enemy.position.set(center(9) - 0.9, 0, center(13) + 1.6);
+    enemy.position.set(
+      center(SPAWN[0] + dx * reach) - dz * 0.8,
+      0,
+      center(SPAWN[1] + dz * reach) + dx * 0.8,
+    );
     enemy.lookAt(camera.position.x, 0, camera.position.z);
     enemy.visible = true;
     flash.value = 0;
@@ -492,6 +643,7 @@ export function createWorld(host) {
       camera.getWorldPosition(lampOrigin.value);
       camera.getWorldDirection(direction.value);
     }
+    snowfall();
     renderer.render(scene, camera);
   }
   const aim = new T.Vector3();

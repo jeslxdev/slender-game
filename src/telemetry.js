@@ -52,7 +52,7 @@ export function trackVisit() {
   });
 }
 
-export function trackStart() {
+export function trackStart(map) {
   if (run) trackEnd("abandoned", run.pages, run.time);
   run = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
@@ -60,7 +60,7 @@ export function trackStart() {
     time: 0,
   };
   beat = 0;
-  send("game_start");
+  send("game_start", { map });
 }
 
 export function trackPage(pages, time) {

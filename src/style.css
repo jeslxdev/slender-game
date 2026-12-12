@@ -829,3 +829,30 @@ body.playing {
     margin-top: 12px;
   }
 }
+
+.maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.maps button {
+  border: 1px solid #49493b;
+  background: #1c1d16;
+  color: #b9baad;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.maps button[aria-checked="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #23241c;
+}
+.maps button:hover,
+.maps button:focus-visible {
+  color: #deded0;
+}
