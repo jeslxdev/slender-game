@@ -10,6 +10,7 @@ export function createTapePass(renderer, renderWorld) {
     elapsed: { value: 0 },
     reduced: { value: 0 },
     captured: { value: 0 },
+    echo: { value: 0 },
     proximity: { value: 0 },
     aspect: { value: 1 },
   };
@@ -21,7 +22,7 @@ export function createTapePass(renderer, renderWorld) {
       void main(){ uvTape=uv; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader: `
       uniform sampler2D recording;
-      uniform float elapsed, reduced, captured, proximity, aspect;
+      uniform float elapsed, reduced, captured, proximity, aspect, echo;
       varying vec2 uvTape;
       float noise(vec2 p) {
         vec3 q=fract(vec3(p.xyx)*.1031);
@@ -40,6 +41,10 @@ export function createTapePass(renderer, renderWorld) {
         uv.x+=pull*mix(.014,.075,damage);
         uv.x+=(noise(vec2(row,frame))-.5)*.009*proximity*(1.-reduced);
         vec3 base=texture2D(recording,uv).rgb;
+        if (echo > 0. && reduced < .5) {
+          vec2 offset = vec2(.026 * sin(time * 3.1), .008) * echo;
+          base = mix(base, texture2D(recording, uv + offset).rgb, echo * .33);
+        }
         // The chroma signal trails horizontally behind the sharper luminance.
         vec3 trail=texture2D(recording,uv-vec2(3.*pixel.x,0.)).rgb;
         vec3 weights=vec3(.299,.587,.114);
@@ -66,12 +71,14 @@ export function createTapePass(renderer, renderWorld) {
     reduced,
     captured = false,
     proximity = 0,
+    echo = 0,
   ) {
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x, size.y);
     uniforms.elapsed.value = elapsed;
     uniforms.reduced.value = Number(reduced);
     uniforms.captured.value = Number(captured);
+    uniforms.echo.value = echo;
     uniforms.proximity.value = proximity;
     uniforms.aspect.value = size.x / size.y;
     renderer.setRenderTarget(target);

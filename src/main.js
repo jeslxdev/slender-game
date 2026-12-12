@@ -1,3 +1,4 @@
+import { haunting, pressure } from "./haunting.js";
 import "./style.css";
 import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
@@ -328,6 +329,7 @@ function start() {
     enemyYaw: 0,
     enemyX: center(ENEMY_START[0]),
     enemyZ: center(ENEMY_START[1]),
+    haunt: MAP.id === "nivel0" && !(net.active && net.room.mode === "hunter") ? haunting() : null,
     hunt: false,
     interference: 0,
     path: [],
@@ -733,11 +735,12 @@ function relocate(prey = quarry()) {
   s.enemyGait = 0;
   s.path = [];
   s.gaze = 0;
-  s.grace = 2.5;
+  s.grace = s.haunt ? pressure(s.pages.size).grace : 2.5;
 }
 function chase(dt) {
   const s = session;
   if (!s.hunt) return;
+  const difficulty = s.haunt ? pressure(s.pages.size) : null;
   const prey = quarry();
   if (!prey) return;
   const e = world.enemy,
@@ -763,14 +766,14 @@ function chase(dt) {
   s.grace = Math.max(0, s.grace - dt);
   // Fora de vista ele vai atrás: reaparece mais perto, cada vez mais cedo.
   s.stalk = !inSight && d > 10 ? s.stalk + dt : 0;
-  if (s.stalk > (24 - s.pages.size * 2) * (s.power ? 1 : 0.6)) {
+  if (s.stalk > (difficulty?.stalk ?? 24 - s.pages.size * 2) * (s.power ? 1 : 0.6)) {
     s.stalk = 0;
     relocate();
     s.grace = 1.2;
     sound.tone(52, 0.6, 0.18);
   }
   // Com mais páginas é preciso iluminar o rosto por mais tempo.
-  if (s.gaze > 1.1 + s.pages.size * 0.08) {
+  if (s.gaze > (difficulty?.repel ?? 1.1 + s.pages.size * 0.08)) {
     relocate();
     sound.tone(74, 0.4, 0.24);
     note("A figura recuou.", 2);
@@ -802,7 +805,7 @@ function chase(dt) {
         tz = wz - s.enemyZ;
       const scale = Math.min(
         1 / dt,
-        (1.3 + s.pages.size * 0.27) / Math.max(0.001, Math.hypot(tx, tz)),
+        (difficulty?.speed ?? 1.3 + s.pages.size * 0.27) / Math.max(0.001, Math.hypot(tx, tz)),
       );
       targetVX = tx * scale;
       targetVZ = tz * scale;
@@ -1161,7 +1164,10 @@ function collectPage(id, mine, who) {
   sound.tone(530, 0.18, 0.19);
   if (s.pages.size === 2 && s.nextOutage === Infinity) s.nextOutage = s.time + 8;
   if (!mine) note((who || "Alguém") + " recuperou uma página.", 3);
-  if (!s.hunt) {
+  if (s.haunt && pressure(s.pages.size).harmless) {
+    if (mine) note("Página recuperada • " + PAGES[id][2], 3);
+  } else if (!s.hunt) {
+    world.enemy.visible = false;
     s.hunt = true;
     if (!s.coop || net.host) relocate();
     note(
@@ -1370,8 +1376,11 @@ function draw(alpha) {
   }
   if (performance.now() > noticeUntil) $("notice").textContent = "";
   targeting();
-  sound.interference(s.interference);
-  world.renderTape(s.time, reducedMotion.matches, false, s.interference);
+  const echo = s.haunt?.(s, world, sound) ?? 0;
+  const glimpse = s.haunt && !s.hunt && world.enemy.visible;
+  const noise = Math.max(s.interference, glimpse ? 0.19 : 0, echo * 0.1);
+  sound.interference(noise);
+  world.renderTape(s.time, reducedMotion.matches, false, noise, echo);
 }
 function run() {
   last = performance.now();
