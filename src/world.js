@@ -291,9 +291,14 @@ export function createWorld(host) {
     PLAN.forEach((row, z) =>
       [...row].forEach((v, x) => {
         const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
-        if (v === "." && theme.lamp?.(x, z, circuit, true)) {
+        // Postes e luminárias encostam numa parede vizinha para não ficarem
+        // no meio do caminho, onde não há colisão.
+        const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(
+          ([dx, dz]) => !free(x + dx, z + dz),
+        );
+        if (v === "." && side && theme.lamp?.(x, z, circuit, true)) {
           lamps.push([center(x), center(z)]);
-          theme.fixture(add, center(x), center(z), props, HEIGHT);
+          theme.fixture(add, center(x), center(z), props, HEIGHT, side);
         }
         if (v === "#" && theme.prop) {
           // Só decora blocos que fazem fronteira com o caminho.

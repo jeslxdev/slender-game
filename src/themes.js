@@ -55,10 +55,15 @@ export const THEMES = {
       for (let y = 0; y < h; y += 64) g.fillRect(w / 2 - 3, y, 6, 32);
     },
     lamp: (x, z, circuit, open) => open && circuit % 6 === 0,
-    fixture(add, lx, lz, mats) {
-      add.box(0.12, 4.6, 0.12, lx + 1.3, 2.3, lz, mats.pole);
-      add.box(1.0, 0.08, 0.1, lx + 0.85, 4.55, lz, mats.pole);
-      add.box(0.5, 0.12, 0.28, lx + 0.4, 4.48, lz, mats.sodium);
+    fixture(add, lx, lz, mats, height, [ox, oz]) {
+      // Poste rente à barraca, com o braço da luz por cima da rua.
+      const at = (d) => [lx + ox * d, lz + oz * d];
+      const [px, pz] = at(1.68),
+        [ax, az] = at(1.2),
+        [hx, hz] = at(0.75);
+      add.box(0.12, 4.6, 0.12, px, 2.3, pz, mats.pole);
+      add.box(ox ? 1.0 : 0.1, 0.08, oz ? 1.0 : 0.1, ax, 4.55, az, mats.pole);
+      add.box(ox ? 0.5 : 0.28, 0.12, oz ? 0.5 : 0.28, hx, 4.48, hz, mats.sodium);
     },
     prop(add, x, z, random, mats) {
       if (random() < 0.5) {
@@ -123,17 +128,17 @@ export const THEMES = {
   snow: {
     outdoor: true,
     background: 0x9aa3ab,
-    fog: [0x9ea7af, 0.12],
+    fog: [0x9ea7af, 0.082],
     hemi: [0xe6eef7, 0x8a96a3, 1.3],
     rim: 1.2,
-    baseLight: 0.42,
+    baseLight: 0.3,
     tint: [0.94, 0.98, 1.06],
     wallRepeat: 1,
     floorScale: 3,
     snow: true,
     wall(g, w, h, { grain, random }) {
       // Montes de neve com gelo azulado e camadas de vento.
-      grain(g, w, h, [214, 222, 230], 18);
+      grain(g, w, h, [150, 164, 180], 22);
       for (let i = 0; i < 40; i++) {
         g.strokeStyle = "rgba(150,170,190," + (0.15 + random() * 0.25) + ")";
         g.lineWidth = 1 + random() * 3;
