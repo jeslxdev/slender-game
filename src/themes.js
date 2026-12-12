@@ -1,6 +1,30 @@
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
 
+// Ponto na base da parede, do lado do caminho, deslocado d metros.
+const base = (add, x, z, side, d = 1.95) => [add.center(x) + side[0] * d, add.center(z) + side[1] * d];
+
+function car(add, cx, cz, yaw, body, mats, sunk = 0) {
+  // Carro abandonado: carroceria, cabine escura e rodas.
+  const along = [Math.sin(yaw), Math.cos(yaw)],
+    across = [Math.cos(yaw), -Math.sin(yaw)];
+  add.tilt(1.7, 0.7, 3.6, cx, 0.55 - sunk, cz, body, 0, yaw, 0);
+  add.tilt(1.5, 0.6, 1.8, cx - along[0] * 0.2, 1.15 - sunk, cz - along[1] * 0.2, mats.glass, 0, yaw, 0);
+  for (const a of [-1.2, 1.2])
+    for (const b of [-0.86, 0.86])
+      add.cyl(0.34, 0.24, cx + along[0] * a + across[0] * b, 0.34 - sunk, cz + along[1] * a + across[1] * b, mats.tire, 0, Math.PI / 2, 8);
+}
+
+function deadTree(add, cx, cz, random, mats, tall) {
+  add.cyl(0.2, tall, cx, tall / 2, cz, mats.deadwood, (random() - 0.5) * 0.1, (random() - 0.5) * 0.1, 5);
+  for (let k = 0; k < 5; k++) {
+    const y = tall * (0.45 + random() * 0.5),
+      a = random() * Math.PI * 2,
+      len = 0.9 + random() * 1.4;
+    add.tilt(0.08, len, 0.08, cx + Math.cos(a) * len * 0.4, y, cz + Math.sin(a) * len * 0.4, mats.deadwood, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
+  }
+}
+
 export const THEMES = {
   market: {
     outdoor: true,
@@ -65,14 +89,37 @@ export const THEMES = {
       add.box(ox ? 1.0 : 0.1, 0.08, oz ? 1.0 : 0.1, ax, 4.55, az, mats.pole);
       add.box(ox ? 0.5 : 0.28, 0.12, oz ? 0.5 : 0.28, hx, 4.48, hz, mats.sodium);
     },
-    prop(add, x, z, random, mats) {
+    prop(add, x, z, random, mats, side, height) {
+      const cx = add.center(x),
+        cz = add.center(z);
       if (random() < 0.5) {
-        // Toldo listrado por cima da barraca.
+        // Toldo rasgado por cima da barraca, com tiras penduradas.
         const color = random() < 0.5 ? mats.awningRed : mats.awningBlue;
-        add.box(3.4, 0.08, 1.4, add.center(x), 3.35, add.center(z), color);
-        add.box(3.4, 0.4, 0.06, add.center(x), 3.15, add.center(z) + 0.7, color);
+        add.box(3.4, 0.08, 1.4, cx, height + 0.2, cz, color);
+        for (let k = 0; k < 5; k++)
+          if (random() < 0.6)
+            add.tilt(0.3, 0.5 + random() * 0.6, 0.03, cx - 1.4 + k * 0.7, height - 0.2, cz + 0.7, color, 0, 0, (random() - 0.5) * 0.4);
+      } else if (random() < 0.5) {
+        // Caixa d'água e antena torta no telhado.
+        add.cyl(0.7, 1.2, cx, height + 0.6, cz, mats.drum, 0, 0, 8);
+        add.tilt(0.05, 2.2, 0.05, cx + 0.9, height + 1.1, cz, mats.pole, 0, 0, 0.3);
+        add.tilt(0.9, 0.04, 0.04, cx + 1.1, height + 1.8, cz, mats.pole, 0, 0, 0.3);
+      } else {
+        // Letreiro apagado caído para o lado.
+        add.tilt(2.6, 0.7, 0.1, cx, height + 0.6, cz, mats.neon, 0, random() * 3, 0.25);
       }
-      if (random() < 0.35) add.box(0.9, 0.7, 0.9, add.center(x), 3.5, add.center(z), mats.crate);
+      if (side) {
+        // Caixotes, tambores e lixo na base da barraca.
+        const [bx, bz] = base(add, x, z, side);
+        if (random() < 0.5) {
+          add.box(0.6, 0.6, 0.6, bx, 0.3, bz, mats.crate);
+          if (random() < 0.6) add.tilt(0.6, 0.6, 0.6, bx + 0.1, 0.9, bz, mats.crate, 0, 0.5, 0);
+        } else if (random() < 0.5) {
+          add.cyl(0.32, 0.95, bx, 0.475, bz, mats.rust, 0, 0, 8);
+          if (random() < 0.5)
+            add.cyl(0.32, 0.95, bx + side[1] * 0.75, 0.32, bz + side[0] * 0.75, mats.rust, Math.PI / 2, 0, 8);
+        }
+      }
     },
   },
   forest: {
@@ -115,14 +162,39 @@ export const THEMES = {
         g.fillRect(random() * w, random() * h, 2 + random() * 4, 1 + random() * 2);
       }
     },
-    prop(add, x, z, random, mats) {
-      // Pinheiro low-poly: tronco e três cones de cinco faces.
+    prop(add, x, z, random, mats, side) {
       const cx = add.center(x) + (random() - 0.5) * 1.2,
         cz = add.center(z) + (random() - 0.5) * 1.2,
         tall = 5.5 + random() * 3.5;
-      add.box(0.36, tall * 0.5, 0.36, cx, tall * 0.25, cz, mats.bark);
-      for (let k = 0; k < 3; k++)
-        add.cone(1.9 - k * 0.45, tall * 0.34, cx, tall * (0.42 + k * 0.17), cz, k ? mats.pine : mats.pineDark);
+      if (random() < 0.55) {
+        // Pinheiro low-poly: tronco e três cones de cinco faces.
+        add.box(0.36, tall * 0.5, 0.36, cx, tall * 0.25, cz, mats.bark);
+        for (let k = 0; k < 3; k++)
+          add.cone(1.9 - k * 0.45, tall * 0.34, cx, tall * (0.42 + k * 0.17), cz, k ? mats.pine : mats.pineDark);
+      } else {
+        // Árvore morta, só galhos secos.
+        deadTree(add, cx, cz, random, mats, tall * 0.85);
+      }
+      if (!side) return;
+      const [bx, bz] = base(add, x, z, side, 1.7),
+        detail = random();
+      if (detail < 0.25) {
+        // Totem de galhos amarrados em X, de frente para a trilha.
+        const yaw = Math.atan2(side[0], side[1]);
+        add.tilt(0.06, 1.7, 0.06, bx, 0.85, bz, mats.deadwood, 0, yaw, 0.55);
+        add.tilt(0.06, 1.7, 0.06, bx, 0.85, bz, mats.deadwood, 0, yaw, -0.55);
+        add.tilt(0.06, 1.2, 0.06, bx, 0.6, bz, mats.deadwood, 0, yaw, 0);
+      } else if (detail < 0.45) {
+        add.cyl(0.32, 0.45, bx, 0.22, bz, mats.stump, 0, 0, 7);
+      } else if (detail < 0.6) {
+        add.cyl(0.22, 2.6, bx, 0.22, bz, mats.deadwood, Math.PI / 2, 0, 6);
+      } else if (detail < 0.68) {
+        // Barraca de acampamento abandonada.
+        add.tilt(1.4, 0.06, 1.6, bx - side[1] * 0.3, 0.55, bz - side[0] * 0.3, mats.tent, 0, 0, 0.75);
+        add.tilt(1.4, 0.06, 1.6, bx + side[1] * 0.3, 0.55, bz + side[0] * 0.3, mats.tent, 0, 0, -0.75);
+      } else if (detail < 0.8) {
+        add.tilt(0.8, 0.5, 0.7, bx, 0.25, bz, mats.rock, 0, random() * 3, 0.1);
+      }
     },
   },
   snow: {
@@ -158,16 +230,37 @@ export const THEMES = {
         g.fillRect(random() * w, random() * h, 3 + random() * 10, 1);
       }
     },
-    prop(add, x, z, random, mats) {
-      if (random() < 0.55) {
-        const cx = add.center(x),
-          cz = add.center(z),
-          tall = 4.5 + random() * 2.5;
+    prop(add, x, z, random, mats, side) {
+      const cx = add.center(x),
+        cz = add.center(z),
+        tall = 4.5 + random() * 2.5,
+        roll = random();
+      if (roll < 0.45) {
         add.box(0.3, tall * 0.4, 0.3, cx, tall * 0.2, cz, mats.bark);
         add.cone(1.6, tall * 0.5, cx, tall * 0.5, cz, mats.pineSnow);
         add.cone(1.1, tall * 0.4, cx, tall * 0.78, cz, mats.snowCap);
-      } else if (random() < 0.5) {
-        add.box(1.4, 0.9, 1.1, add.center(x) + 0.5, 3.4, add.center(z), mats.rock);
+      } else if (roll < 0.7) {
+        deadTree(add, cx, cz, random, { deadwood: mats.ice }, tall * 0.8);
+      } else if (roll < 0.85) {
+        add.box(1.4, 0.9, 1.1, cx + 0.5, 3.4, cz, mats.rock);
+      }
+      if (!side) return;
+      const [bx, bz] = base(add, x, z, side, 1.5),
+        detail = random(),
+        yaw = Math.atan2(side[1], -side[0]);
+      if (detail < 0.12) {
+        // Carro soterrado pela neve.
+        car(add, bx, bz, yaw, random() < 0.5 ? mats.carRed : mats.carBlue, mats, 0.35);
+        add.tilt(1.9, 0.3, 3.8, bx, 0.75, bz, mats.snowCap, 0, yaw, 0);
+      } else if (detail < 0.4) {
+        // Cerca quebrada.
+        for (let k = -1; k <= 1; k++)
+          add.tilt(0.1, 1.1, 0.1, bx + side[1] * k * 0.9, 0.5, bz + side[0] * k * 0.9, mats.fence, (random() - 0.5) * 0.4, 0, (random() - 0.5) * 0.4);
+        add.tilt(2.0, 0.08, 0.06, bx, 0.8, bz, mats.fence, 0, Math.atan2(side[0], side[1]) + Math.PI / 2, 0.15);
+      } else if (detail < 0.5) {
+        // Placa de estrada entortada pelo vento.
+        add.tilt(0.08, 1.8, 0.08, bx, 0.9, bz, mats.pole, 0.2, 0, 0.1);
+        add.tilt(0.8, 0.4, 0.05, bx, 1.7, bz, mats.neon, 0.2, 0.6, 0.1);
       }
     },
   },
@@ -222,6 +315,25 @@ export const THEMES = {
       grain(g, w, h, [96, 95, 90], 20);
       g.fillStyle = "#4a4945";
       g.fillRect(0, h / 2 - 8, w, 16);
+    },
+    prop(add, x, z, random, mats, side) {
+      if (!side) return;
+      const [bx, bz] = base(add, x, z, side, 1.9),
+        roll = random();
+      if (roll < 0.3) {
+        // Cones e tambores esquecidos perto dos pilares.
+        add.cone(0.2, 0.6, bx, 0.3, bz, mats.cone);
+        add.cone(0.2, 0.6, bx + side[1] * 0.5, 0.3, bz + side[0] * 0.5, mats.cone);
+      } else if (roll < 0.5) {
+        add.cyl(0.32, 0.95, bx, 0.475, bz, mats.drum, 0, 0, 8);
+      } else if (roll < 0.62) {
+        // Porta de carro arrancada encostada no pilar.
+        add.tilt(1.0, 1.0, 0.08, bx, 0.55, bz, mats.carRed, -0.25, Math.atan2(side[0], side[1]), 0);
+      } else if (roll < 0.75) {
+        // Caixas de mudança largadas e papéis.
+        add.box(0.5, 0.4, 0.5, bx, 0.2, bz, mats.crate);
+        add.tilt(0.4, 0.02, 0.3, bx + 0.4, 0.01, bz + 0.3, mats.paper, 0, 0.7, 0);
+      }
     },
     lamp: (x, z, circuit) => circuit % 4 === 0,
     fixture(add, lx, lz, mats, height) {

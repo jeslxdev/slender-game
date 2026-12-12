@@ -16,6 +16,7 @@ import {
 } from "./level.js";
 import { MAP } from "./maps.js";
 import { THEMES } from "./themes.js";
+import { pageTexture, wallMarks, floorLitter } from "./dread.js";
 
 const theme = THEMES[MAP.theme.kind] || null;
 
@@ -265,6 +266,20 @@ export function createWorld(host) {
     pineSnow: mat(0x50655a),
     snowCap: mat(0xe9eff4),
     rock: mat(0x6f7378),
+    rust: mat(0x6a3b22),
+    drum: mat(0x2f4a3a),
+    carRed: mat(0x5a1f1b),
+    carBlue: mat(0x1f3550),
+    glass: mat(0x111417),
+    tire: mat(0x151515),
+    deadwood: mat(0x2b231b),
+    stump: mat(0x4a3826),
+    tent: mat(0x3d4a2c),
+    fence: mat(0x5b4a37),
+    cone: mat(0xc2581e),
+    paper: mat(0xb9b098),
+    neon: mat(0x7a2a2a),
+    ice: mat(0xc9d6e2),
   };
   const add = {
     center,
@@ -285,6 +300,20 @@ export function createWorld(host) {
     if (theme) geo.dispose();
   }
   add.box = boxFlat;
+  function push(geo, material) {
+    if (!boxes.has(material)) boxes.set(material, []);
+    boxes.get(material).push(theme ? geo.toNonIndexed() : geo);
+    if (theme) geo.dispose();
+  }
+  // Cilindro low-poly (6 faces), com inclinação opcional.
+  add.cyl = (radius, height, x, y, z, material, rx = 0, rz = 0, sides = 6) =>
+    push(new T.CylinderGeometry(radius, radius, height, sides).rotateX(rx).rotateZ(rz).translate(x, y, z), material);
+  // Caixa girada nos três eixos (galhos, tábuas caídas, placas tortas).
+  add.tilt = (w, h, d, x, y, z, material, rx = 0, ry = 0, rz = 0) =>
+    push(
+      new T.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z),
+      material,
+    );
   void plainBox;
   if (theme) {
     const scatter = rng(977);
@@ -302,10 +331,11 @@ export function createWorld(host) {
         }
         if (v === "#" && theme.prop) {
           // Só decora blocos que fazem fronteira com o caminho.
-          const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
+          const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) =>
             free(x + dx, z + dz),
           );
-          if (edge || scatter() < 0.25) theme.prop(add, x, z, scatter, props);
+          if (edge || scatter() < 0.25)
+            theme.prop(add, x, z, scatter, props, edge || null, HEIGHT);
         }
       }),
     );
@@ -429,6 +459,8 @@ export function createWorld(host) {
         surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b);
     }),
   );
+  wallMarks(scene, PLAN, free, center, TILE, HEIGHT, canvasTexture, rng);
+  floorLitter(scene, MAP.theme.kind, PLAN, center, TILE, canvasTexture, rng);
   const flash = { value: 0 },
     lampOrigin = { value: new T.Vector3() },
     direction = { value: new T.Vector3() };
@@ -485,13 +517,17 @@ export function createWorld(host) {
       }
     }
     const sheet = panel(
-      0.38,
-      0.51,
+      0.42,
+      0.56,
       p.x,
       1.5,
       p.z,
       p.yaw,
-      mat(0xe1d9b9, noteTexture(i)),
+      new T.MeshBasicMaterial({
+        map: pageTexture(i, PAGES[i][2], canvasTexture, random),
+        transparent: true,
+        alphaTest: 0.1,
+      }),
     );
     sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
