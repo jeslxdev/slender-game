@@ -1,3 +1,4 @@
+import { createSlender } from "./slender.js";
 import * as T from "three";
 import { createTapePass } from "./tape.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -103,7 +104,46 @@ function textures() {
     g.fillRect(4, 4, w, 2);
     g.fillRect(4, 4, 2, h);
   });
-  return { wall, floor, ceiling };
+  const archive = canvasTexture(512, 512, (g, w, h) => {
+    grain(g, w, h, [133, 138, 122], 17);
+    // Banks of sealed records drawers, with recessed pulls and paper labels.
+    for (let x = 0; x < w; x += 128)
+      for (let y = 26; y < h - 24; y += 92) {
+        g.fillStyle = "#454c40";
+        g.fillRect(x + 3, y, 121, 88);
+        g.fillStyle = "#858a79";
+        g.fillRect(x + 6, y + 2, 116, 83);
+        g.fillStyle = "#51594d";
+        g.fillRect(x + 44, y + 26, 39, 14);
+        g.fillStyle = "#b8b7a0";
+        g.fillRect(x + 46, y + 28, 35, 4);
+        g.fillStyle = "#d0c7a5";
+        g.fillRect(x + 48, y + 52, 30, 11);
+        g.fillStyle = "#585c50";
+        g.font = "7px monospace";
+        g.fillText(String(x + y + 108), x + 51, y + 60);
+      }
+    g.fillStyle = "#454a3e";
+    g.fillRect(0, h - 24, w, 24);
+  });
+  const service = canvasTexture(512, 512, (g, w, h) => {
+    grain(g, w, h, [157, 151, 131], 32);
+    for (let y = 0; y < h; y += 48)
+      for (let x = -64; x < w; x += 128) {
+        const left = x + (y % 96 ? 64 : 0);
+        g.strokeStyle = "#777565";
+        g.strokeRect(left, y, 128, 48);
+      }
+    g.fillStyle = "#544d3c";
+    g.fillRect(0, 265, w, 32);
+    g.fillStyle = "#aa8955";
+    g.fillRect(0, 272, w, 7);
+    for (let i = 0; i < 180; i++) {
+      g.fillStyle = "#524b3917";
+      g.fillRect(random() * w, random() * h, random() * 7 + 1, random() * 67);
+    }
+  });
+  return { wall, floor, ceiling, archive, service };
 }
 function sign(text, bg, fg, width = 256) {
   return canvasTexture(
@@ -160,106 +200,6 @@ function noteTexture(i) {
     false,
   );
 }
-function figure() {
-  const g = new T.Group(),
-    suit = new T.MeshBasicMaterial({ color: 0x11120f }),
-    face = new T.MeshBasicMaterial({ color: 0xb5b29c });
-  function joint(parent, x, y, z) {
-    const pivot = new T.Group();
-    pivot.position.set(x, y, z);
-    parent.add(pivot);
-    return pivot;
-  }
-  const limb = (a, b, r1, r2, mat = suit, parent = g) => {
-    const from = new T.Vector3(...a),
-      to = new T.Vector3(...b),
-      v = to.clone().sub(from);
-    const o = new T.Mesh(new T.CylinderGeometry(r2, r1, v.length(), 8), mat);
-    o.position.copy(from.add(to).multiplyScalar(0.5));
-    o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
-    parent.add(o);
-  };
-  limb([0, 1.12, 0], [0, 2.02, 0], 0.17, 0.255);
-  const shirt = new T.BufferGeometry();
-  shirt.setAttribute(
-    "position",
-    new T.Float32BufferAttribute(
-      [-0.1, 2.02, 0.22, 0, 1.69, 0.24, 0.1, 2.02, 0.22],
-      3,
-    ),
-  );
-  g.add(
-    new T.Mesh(
-      shirt,
-      new T.MeshBasicMaterial({ color: 0xb1afa3, side: T.DoubleSide }),
-    ),
-  );
-  limb([0, 1.76, 0.245], [0, 2.018, 0.24], 0.018, 0.029);
-  const limbs = [];
-  for (const side of [-1, 1]) {
-    const hip = joint(g, side * 0.13, 1.21, 0);
-    const knee = joint(hip, side * 0.035, -0.6, 0.016);
-    limb([0, 0, 0], [side * 0.035, -0.6, 0.016], 0.105, 0.068, suit, hip);
-    limb([0, 0, 0], [side * 0.03, -0.55, -0.016], 0.068, 0.047, suit, knee);
-    const foot = new T.Mesh(new T.SphereGeometry(1, 12, 8), suit);
-    foot.scale.set(0.072, 0.055, 0.14);
-    foot.position.set(side * 0.03, -0.55, 0.045);
-    knee.add(foot);
-    const shoulder = joint(g, side * 0.23, 1.99, 0);
-    limb([0, 0, 0], [side * 0.11, -0.55, 0], 0.09, 0.058, suit, shoulder);
-    limb(
-      [side * 0.11, -0.55, 0],
-      [side * 0.19, -1.05, 0.035],
-      0.06,
-      0.04,
-      suit,
-      shoulder,
-    );
-    limb(
-      [side * 0.19, -1.05, 0.035],
-      [side * 0.2, -1.17, 0.04],
-      0.043,
-      0.022,
-      face,
-      shoulder,
-    );
-    limbs.push({ hip, knee, shoulder, side });
-  }
-  // Taper the jaw and shade the blank face so its shape reads in close-up.
-  const skull = new T.SphereGeometry(1, 64, 48);
-  const vertices = skull.attributes.position;
-  const skin = [];
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i),
-      y = vertices.getY(i),
-      z = vertices.getZ(i);
-    const jaw = 1 - 0.35 * Math.max(0, -y);
-    const bridge =
-      Math.exp(-x * x * 34 - (y + 0.08) ** 2 * 10) * Math.max(0, z);
-    vertices.setXYZ(i, x * jaw, y, z * jaw + bridge * 0.085);
-    const shade = Math.max(0.095, 0.35 + 0.47 * z + 0.23 * y - 0.35 * x);
-    skin.push(shade * 0.86, shade * 0.81, shade * 0.69);
-  }
-  skull.setAttribute("color", new T.Float32BufferAttribute(skin, 3));
-  const head = new T.Mesh(
-    skull,
-    new T.MeshBasicMaterial({ vertexColors: true }),
-  );
-  head.name = "head";
-  head.position.y = 2.23;
-  head.scale.set(0.14, 0.22, 0.14);
-  g.add(head);
-  limb([0, 1.98, 0], [0, 2.11, 0], 0.075, 0.078, face);
-  function pose(phase, weight) {
-    for (const { hip, knee, shoulder, side } of limbs) {
-      const swing = Math.sin(phase) * side;
-      hip.rotation.x = -swing * 0.39 * weight;
-      knee.rotation.x = Math.max(0, -Math.cos(phase) * side) * 0.55 * weight;
-      shoulder.rotation.x = swing * 0.23 * weight;
-    }
-  }
-  return { enemy: g, pose };
-}
 export function createWorld(host) {
   const renderer = new T.WebGLRenderer({
     antialias: true,
@@ -269,11 +209,15 @@ export function createWorld(host) {
   host.append(renderer.domElement);
   const scene = new T.Scene();
   scene.background = new T.Color(0x272719);
-  scene.fog = new T.FogExp2(0x252519, 0.045);
+  scene.fog = new T.FogExp2(0x252519, 0.055);
+  scene.add(new T.HemisphereLight(0xfff0cb, 0x635b44, 1.45));
+  const rim = new T.DirectionalLight(0xfff0d7, 2.15);
+  rim.position.set(-4, 7, -3);
+  scene.add(rim);
   const camera = new T.PerspectiveCamera(65, 1, 0.05, 86);
   camera.rotation.order = "YXZ";
   const tex = textures(),
-    geos = { wall: [], floor: [], ceiling: [] },
+    geos = { wall: [], floor: [], ceiling: [], archive: [], service: [] },
     lamps = [];
   const mat = (color, map = null) => new T.MeshBasicMaterial({ color, map });
   const trim = mat(0x4a4938),
@@ -284,20 +228,41 @@ export function createWorld(host) {
     if (!boxes.has(material)) boxes.set(material, []);
     boxes.get(material).push(geo);
   }
-  const special = ["8,15", "9,12", "8,9", "8,6", "9,4"];
+  const special = ["8,15", "9,13", "8,10", "20,4", "4,19"];
+  const emergency = mat(0xdc9362),
+    pipe = mat(0x575344);
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
-      if (
-        v !== "." ||
-        (!special.includes(x + "," + z) && (x * 13 + z * 5) % 5 !== 0)
-      )
-        return;
+      if (v !== ".") return;
       const lx = center(x),
         lz = center(z);
+      const maintenance = z >= 18,
+        archive = !maintenance && x >= 16;
+      if (maintenance) {
+        // Suspended parallel service pipes follow the accessible floor.
+        for (const offset of [-0.76, -0.52]) {
+          box(0.1, 0.1, TILE, lx + offset, HEIGHT - 0.18, lz, pipe);
+        }
+        box(0.5, 0.055, 0.08, lx - 0.64, HEIGHT - 0.24, lz, trim);
+      }
+      const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
+      if (
+        !special.includes(x + "," + z) &&
+        circuit % (archive || maintenance ? 7 : 5) !== 0
+      )
+        return;
       lamps.push([lx, lz]);
       box(1.62, 0.055, 0.59, lx, HEIGHT - 0.035, lz, trim);
       for (const dz of [-0.15, 0, 0.15])
-        box(1.48, 0.024, 0.105, lx, HEIGHT - 0.075, lz + dz, bulb);
+        box(
+          1.48,
+          0.024,
+          0.105,
+          lx,
+          HEIGHT - 0.075,
+          lz + dz,
+          maintenance ? emergency : bulb,
+        );
     }),
   );
   function surface(type, w, h, rx, ry, x, y, z) {
@@ -311,11 +276,13 @@ export function createWorld(host) {
     const normal = geo.attributes.normal;
     const nx = normal.getX(0),
       nz = normal.getZ(0);
+    const maintenance = Math.floor((z + nz * 0.02) / TILE) >= 18;
+    const archive = !maintenance && Math.floor((x + nx * 0.02) / TILE) >= 16;
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i),
         py = pos.getY(i),
         pz = pos.getZ(i);
-      let light = 0.095;
+      let light = maintenance ? 0.052 : archive ? 0.068 : 0.085;
       for (const [lx, lz] of lamps) {
         const dx = lx - px,
           dz = lz - pz,
@@ -330,8 +297,13 @@ export function createWorld(host) {
           (1 + d2 * 0.23 + (HEIGHT - py) * 0.18);
       }
       const value = Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
-      colors.push(value * 1.04, value * 0.99, value * 0.81);
-      if (type === "wall") uv.setXY(i, uv.getX(i) * 2, uv.getY(i));
+      colors.push(
+        value * (archive ? 0.86 : 1.04),
+        value * (maintenance ? 0.78 : 0.99),
+        value * (maintenance ? 0.6 : archive ? 0.98 : 0.81),
+      );
+      if (type === "wall")
+        uv.setXY(i, uv.getX(i) * (maintenance || archive ? 1 : 2), uv.getY(i));
       else
         uv.setXY(
           i,
@@ -340,7 +312,13 @@ export function createWorld(host) {
         );
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-    geos[type].push(geo);
+    const finish =
+      type === "wall" && maintenance
+        ? "service"
+        : type === "wall" && archive
+          ? "archive"
+          : type;
+    geos[finish].push(geo);
   }
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
@@ -448,7 +426,7 @@ export function createWorld(host) {
     scene.add(new T.Mesh(mergeGeometries(list), material));
     list.forEach((g) => g.dispose());
   }
-  const { enemy, pose } = figure();
+  const { enemy, pose } = createSlender();
   scene.add(enemy);
   const shadowMap = canvasTexture(
     64,
@@ -484,9 +462,9 @@ export function createWorld(host) {
     pose(0, 0);
     camera.fov = 69;
     camera.position.set(center(8) - 0.65, 1.52, center(15) + 0.9);
-    camera.lookAt(center(8) + 2.7, 1.7, center(12));
+    camera.lookAt(center(8) + 1.8, 1.65, center(13));
     camera.updateProjectionMatrix();
-    enemy.position.set(center(9) - 0.7, 0, center(12) + 0.7);
+    enemy.position.set(center(9) - 0.9, 0, center(13) + 1.6);
     enemy.lookAt(camera.position.x, 0, camera.position.z);
     enemy.visible = true;
     flash.value = 0;

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PLAN, SPAWN, EXIT, PAGES, pathBetween, free } from "../src/level.js";
+import {
+  PLAN,
+  SPAWN,
+  EXIT,
+  PAGES,
+  pathBetween,
+  pursuitTiles,
+  free,
+} from "../src/level.js";
 
 test("oito páginas distintas e a saída são alcançáveis a partir do início", () => {
   assert.equal(PAGES.length, 8);
@@ -18,6 +26,21 @@ test("oito páginas distintas e a saída são alcançáveis a partir do início"
       last = point;
     }
   }
+});
+
+test("há locais de reaparição a uma distância segura em todas as alas", () => {
+  for (let z = 0; z < PLAN.length; z++)
+    for (let x = 0; x < PLAN[z].length; x++) {
+      if (!free(x, z)) continue;
+      for (const pages of [1, 8]) {
+        const choices = pursuitTiles([x, z], pages);
+        assert.ok(choices.length > 0);
+        assert.ok(choices.every(([a, b]) => Math.hypot(a - x, b - z) >= 3));
+        const steps = pathBetween([x, z], choices[0]).length,
+          nearest = pages >= 5 ? 4 : 6;
+        assert.ok(steps >= nearest && steps <= nearest + 3);
+      }
+    }
 });
 
 test("os corredores formam uma área conectada para a perseguição", () => {

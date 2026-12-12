@@ -2,6 +2,8 @@
 
 Jogo de terror em primeira pessoa para navegador, em português. Explore o Nível 0, recolha as oito páginas espalhadas pelos corredores e volte à porta de serviço perto do ponto inicial. O Slender Man começa a perseguir você depois da primeira coleta. Manter a lanterna apontada para o rosto dele por um instante faz a figura recuar.
 
+O labirinto tem três áreas reconhecíveis: o escritório de papel de parede amarelo, o arquivo de gavetas metálicas e a manutenção com tubulações no teto. Depois da quinta página, o Slender pode reaparecer a uma distância menor pelos corredores.
+
 ## Jogar localmente
 
 Com Node.js 24 e npm instalados, execute na pasta do repositório:
@@ -32,7 +34,7 @@ A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exp
 
 ## Desenvolvimento
 
-O cenário é renderizado com Three.js. O mapa, os pontos de coleta e a busca de caminhos estão em `src/level.js`. As texturas e o modelo da figura são gerados em `src/world.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`.
+O cenário é renderizado com Three.js. O mapa, os pontos de coleta e a busca de caminhos estão em `src/level.js`. As texturas são geradas em `src/world.js`. O modelo e a animação dos seis tentáculos ficam em `src/slender.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`.
 
 O movimento usa cannon-es em `src/physics.js`. A simulação roda a 90 passos por segundo, com interpolação da posição para a câmera. A distância percorrida controla os passos no carpete e o balanço da câmera. A preferência de movimento reduzido do sistema desativa esse balanço.
 

@@ -18,7 +18,14 @@ import {
   WALK,
   SPRINT,
 } from "./physics.js";
-import { PLAN, TILE, SPAWN, PAGES, center, pathBetween } from "./level.js";
+import {
+  TILE,
+  SPAWN,
+  PAGES,
+  center,
+  pathBetween,
+  pursuitTiles,
+} from "./level.js";
 
 const $ = (id) => document.getElementById(id);
 const shapes = {
@@ -468,15 +475,12 @@ function tile(x, z) {
   return [Math.floor(x / TILE), Math.floor(z / TILE)];
 }
 function relocate() {
-  const s = session,
-    pt = tile(s.x, s.z),
-    choices = [];
-  PLAN.forEach((row, z) =>
-    [...row].forEach((c, x) => {
-      const d = Math.hypot(x - pt[0], z - pt[1]);
-      if (c === "." && d >= 4 && d <= 7) choices.push([x, z]);
-    }),
+  const s = session;
+  const nearby = pursuitTiles(tile(s.x, s.z), s.pages.size);
+  const hidden = nearby.filter(
+    ([x, z]) => !s.physics.clearSight(s.x, s.z, center(x), center(z)),
   );
+  const choices = hidden.length ? hidden : nearby;
   const [x, z] = choices[Math.floor(Math.random() * choices.length)];
   s.enemyX = center(x);
   s.enemyZ = center(z);
@@ -524,7 +528,9 @@ function chase(dt) {
     e.visible = true;
     e.position.set(s.enemyX, 0, s.enemyZ);
     e.lookAt(s.x, 0, s.z);
-    playCapture(world, game, sound, s.interference, () => finish(false));
+    playCapture(world, game, sound, s.interference, s.time, () =>
+      finish(false),
+    );
     return;
   } else if (!watching && s.grace <= 0) {
     const et = tile(s.enemyX, s.enemyZ),
@@ -720,7 +726,8 @@ function draw(alpha) {
     interpolate(enemy.previousPosition.z, s.enemyZ),
   );
   world.enemy.rotation.y = s.enemyYaw;
-  world.pose(s.enemyPhase, s.enemyGait);
+  if (world.enemy.visible)
+    world.pose(s.enemyPhase, s.enemyGait, s.time, s.interference);
   world.flash.value = s.light ? 1.5 : 0;
   const percent = Math.floor(s.stamina.reserve * 100);
   const meter = $("stamina-meter");
