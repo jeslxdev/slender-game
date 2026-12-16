@@ -1,10 +1,11 @@
+import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
 import { createSlender } from "./slender.js";
 import { createPlayer } from "./player.js";
 import * as T from "three";
 import { createTapePass } from "./tape.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { addScenery, adaptiveScale, pixelRatio } from "./rendering.js";
 import {
   PLAN, furniture, furnished,
   TILE,
@@ -283,10 +284,12 @@ function noteTexture(i) {
 }
 export function createWorld(host) {
   const renderer = new T.WebGLRenderer({
-    antialias: true,
+    antialias: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  const sample = adaptiveScale();
+  const multiDraw = renderer.extensions.has("WEBGL_multi_draw");
+  let renderScale = 1;
   host.append(renderer.domElement);
   const scene = new T.Scene();
   scene.background = new T.Color(theme ? theme.background : 0x272719);
@@ -301,7 +304,7 @@ export function createWorld(host) {
   const rim = new T.DirectionalLight(0xfff0d7, theme ? theme.rim : 2.15);
   rim.position.set(-4, 7, -3);
   scene.add(rim);
-  const camera = new T.PerspectiveCamera(65, 1, 0.05, 86);
+  const camera = new T.PerspectiveCamera(65, 1, 0.05, 2.5 / scene.fog.density);
   camera.rotation.order = "YXZ";
   const tex = textures(),
     geos = { wall: [], floor: [], ceiling: [], archive: [], service: [] },
@@ -313,9 +316,7 @@ export function createWorld(host) {
     bulb = mat(0xe1dfba);
   const boxes = new Map();
   function box(w, h, d, x, y, z, material) {
-    const geo = new T.BoxGeometry(w, h, d).translate(x, y, z);
-    if (!boxes.has(material)) boxes.set(material, []);
-    boxes.get(material).push(geo);
+    push(new T.BoxGeometry(w, h, d).translate(x, y, z), material);
   }
   const special = theme ? [] : ["8,15", "9,13", "8,10", "20,4", "4,19"];
   // Materiais dos adereços low-poly dos mapas novos.
@@ -387,21 +388,9 @@ export function createWorld(host) {
     center,
     box,
     cone(radius, height, x, y, z, material, sides = 5, turn = 0) {
-      const geo = new T.ConeGeometry(radius, height, sides).rotateY(turn).translate(x, y, z);
-      if (!boxes.has(material)) boxes.set(material, []);
-      boxes.get(material).push(geo.toNonIndexed());
-      geo.dispose();
+      push(new T.ConeGeometry(radius, height, sides).rotateY(turn).translate(x, y, z), material);
     },
   };
-  // Box e cone precisam do mesmo formato de atributos para o merge.
-  const plainBox = box;
-  function boxFlat(w, h, d, x, y, z, material) {
-    const geo = new T.BoxGeometry(w, h, d).translate(x, y, z);
-    if (!boxes.has(material)) boxes.set(material, []);
-    boxes.get(material).push(theme ? geo.toNonIndexed() : geo);
-    if (theme) geo.dispose();
-  }
-  add.box = boxFlat;
   // Seção trapezoidal para capô, cabine e teto. Mantém UVs para o lote de caixas.
   add.taper = (x, y, z, w, h, d, topW, topD, shift, material) => {
     const geo = new T.BoxGeometry(w, h, d);
@@ -430,7 +419,7 @@ export function createWorld(host) {
   add.limb = (a, b, r1, r2, material) => {
     const from = new T.Vector3(...a), dir = new T.Vector3(...b).sub(from);
     const len = dir.length();
-    const geo = new T.CylinderGeometry(r2, r1, len, 6);
+    const geo = new T.CylinderGeometry(r2, r1, len, r1 < .1 ? 4 : 6, 1, true);
     geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(limbUp, dir.normalize()));
     geo.translate(...from.addScaledVector(dir, len / 2).toArray());
     push(geo, material);
@@ -440,8 +429,7 @@ export function createWorld(host) {
     push(new T.IcosahedronGeometry(radius, 0).scale(1, 0.75 / squash, 1).translate(x, y, z), material);
   function push(geo, material) {
     if (!boxes.has(material)) boxes.set(material, []);
-    boxes.get(material).push(theme ? geo.toNonIndexed() : geo);
-    if (theme) geo.dispose();
+    boxes.get(material).push(geo);
   }
   // Cilindro low-poly (6 faces), com inclinação opcional.
   add.cyl = (radius, height, x, y, z, material, rx = 0, rz = 0, sides = 6) =>
@@ -452,7 +440,7 @@ export function createWorld(host) {
       new T.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z),
       material,
     );
-  void plainBox;
+
   if (!theme) {
     const office = {
         chair: mat(0x2c2d33),
@@ -537,8 +525,10 @@ export function createWorld(host) {
     }),
   );
   function surface(type, w, h, rx, ry, x, y, z, bucket = null) {
-    // Malha mais fina para a sombra dos cantos sair em degradê.
-    const geo = new T.PlaneGeometry(w, h, 8, 8);
+    const divisions = theme?.natural && type === "floor" ? 3 : 5;
+    const geo = new T.PlaneGeometry(w, h, divisions, divisions);
+    const reach = Math.sqrt(120) + Math.max(w, h) / 2;
+    const nearby = lamps.filter(([lx, lz]) => Math.abs(lx - x) <= reach && Math.abs(lz - z) <= reach);
     geo.rotateX(rx);
     geo.rotateY(ry);
     geo.translate(x, y, z);
@@ -563,7 +553,7 @@ export function createWorld(host) {
           : archive
             ? 0.068
             : 0.085;
-      for (const [lx, lz] of lamps) {
+      for (const [lx, lz] of nearby) {
         const dx = lx - px,
           dz = lz - pz,
           d2 = dx * dx + dz * dz;
@@ -827,13 +817,13 @@ export function createWorld(host) {
           `vec3 paperColor=diffuseColor.rgb;
         #include <color_fragment>
         vec3 delta=lampPosition-lampOrigin;
-        float cone=smoothstep(.83,.975,dot(normalize(delta),flashDirection));
+        float alignment=dot(normalize(delta),flashDirection);
+        float cone=.54*smoothstep(.82,.975,alignment)+.73*smoothstep(.965,.997,alignment);
         diffuseColor.rgb+=paperColor*vec3(1.,.97,.84)*flashPower*cone/(1.+dot(delta,delta)*.09);`,
         );
     };
-    scene.add(new T.Mesh(mergeGeometries(list), material));
+    addScenery(scene, material, list, multiDraw);
     powered.push(material);
-    list.forEach((g) => g.dispose());
   }
   function panel(w, h, x, y, z, yaw, material) {
     const mesh = new T.Mesh(new T.PlaneGeometry(w, h), material);
@@ -848,6 +838,8 @@ export function createWorld(host) {
       bz = p.z - Math.cos(p.yaw) * (radius + 0.02);
     add.cyl(radius, HEIGHT + 2, bx, (HEIGHT + 2) / 2, bz, props.bark, 0, 0, 8);
   }
+  const pin = new T.CylinderGeometry(.012, .009, .013, 8).rotateX(Math.PI/2);
+  const pinHead = mat(0x99291b);
   const notes = PAGES.map(([x, z], i) => {
     const p = mountPoint(x, z);
     if (theme?.natural && !p.partition && PLAN[z + Math.round(-Math.cos(p.yaw))]?.[x + Math.round(-Math.sin(p.yaw))] === "#") trunkBehind(p);
@@ -859,19 +851,21 @@ export function createWorld(host) {
         box(0.07, 0.045, 0.38, p.x + side * 0.38, 0.024, p.z - 0.05 * Math.cos(p.yaw), trim);
       }
     }
-    const sheet = panel(
-      0.42,
-      0.56,
-      p.x,
-      1.5,
-      p.z,
-      p.yaw,
+    const sheet = new T.Mesh(
+      curledPage(i),
       new T.MeshBasicMaterial({
+        vertexColors: true,
         map: pageTexture(i, PAGES[i][2], canvasTexture, random),
         transparent: true,
         alphaTest: 0.1,
       }),
     );
+    const tack = new T.Mesh(pin, pinHead);
+    tack.position.set(0, .236, .009);
+    sheet.add(tack);
+    sheet.position.set(p.x, 1.5, p.z);
+    sheet.rotation.y = p.yaw;
+    scene.add(sheet);
     sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
   });
@@ -899,18 +893,9 @@ export function createWorld(host) {
       spots.push([x, z]);
       taken.push([x, z]);
     }
-    // Cores apagadas: só aparecem bem com a lanterna apontada.
-    const body = mat(0x1e1e1b),
-      cap = mat(0x6b5a2a);
+    const pack = batteryPack();
     return spots.map(([x, z]) => {
-      const group = new T.Group();
-      for (const dx of [-0.05, 0.05]) {
-        const cell = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.16, 6), body);
-        cell.position.set(dx, 0.08, 0);
-        const top = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.05, 6), cap);
-        top.position.set(dx, 0.17, 0);
-        group.add(cell, top);
-      }
+      const group = pack.clone();
       // Encostadas num canto do bloco, não no meio do caminho.
       group.position.set(
         center(x) + (pick() - 0.5) * TILE * 0.7,
@@ -938,17 +923,20 @@ export function createWorld(host) {
       : SPAWN;
     const p = mountPoint(x, z);
     const box = new T.Group();
-    const cabinet = new T.Mesh(new T.BoxGeometry(0.62, 0.86, 0.14), mat(0x5d625e));
+    const cabinet = new T.Mesh(new T.BoxGeometry(0.62, 0.86, 0.14), mat(0x838577, wear.steel));
     const lever = new T.Mesh(new T.BoxGeometry(0.08, 0.26, 0.08), mat(0x1d1d1b));
     const lamp = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.05), mat(0x5cff7a));
     const label = new T.Mesh(
       new T.PlaneGeometry(0.5, 0.16),
       mat(0xffffff, sign("ENERGIA", "#c9a227", "#1b1b1a")),
     );
-    lever.position.set(0, 0.06, 0.1);
-    lamp.position.set(0.2, 0.3, 0.09);
-    label.position.set(0, -0.28, 0.072);
-    box.add(cabinet, lever, lamp, label);
+    const handle = new T.Mesh(new T.BoxGeometry(.17, .052, .076), mat(0xb34128));
+    handle.position.set(0, .104, .055);
+    lever.add(handle);
+    lever.position.set(0, 0.06, 0.15);
+    lamp.position.set(0.2, 0.3, 0.103);
+    label.position.set(0, -0.28, 0.086);
+    box.add(cabinet, breakerTrim(), lever, lamp, label);
     if (theme?.natural) {
       // Poste de madeira que segura o quadro.
       const px = p.x - Math.sin(p.yaw) * 0.2,
@@ -959,7 +947,7 @@ export function createWorld(host) {
     box.rotation.y = p.yaw;
     box.translateZ(0.07);
     scene.add(box);
-    return { x: p.x, z: p.z, lever, lamp };
+    return { x: p.x, z: p.z, yaw: p.yaw, lever, lamp };
   })();
   let poweredOn = true,
     flickerUntil = 0,
@@ -970,10 +958,16 @@ export function createWorld(host) {
       m.color.copy(m.userData.base).multiplyScalar(scale);
     }
   }
-  function flicker() {
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  function flicker(dt) {
     if (!poweredOn) return;
+    if (reducedMotion.matches) {
+      if (flickering) shade(1);
+      flickering = false;
+      return;
+    }
     const now = performance.now();
-    if (!flickering && Math.random() < 0.0035) {
+    if (!flickering && Math.random() < 1 - Math.pow(1 - 0.0035, dt * 60)) {
       flickering = true;
       flickerUntil = now + 60 + Math.random() * 260;
     }
@@ -1011,7 +1005,12 @@ export function createWorld(host) {
     const side = [Math.cos(door.yaw), -Math.sin(door.yaw)];
     add.tilt(0.6, 0.5, 0.42, cx + side[0] * 1.15, 1.6, cz + side[1] * 1.15, dark, 0, door.yaw, 0);
   }
-  if (kind !== "market") panel(1.22, 2.4, door.x, 1.2, door.z, door.yaw, mat(0x312f24));
+  if (kind !== "market") {
+    const frame = serviceDoor();
+    frame.position.set(door.x, 0, door.z);
+    frame.rotation.y = door.yaw;
+    scene.add(frame);
+  }
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
   const across = new T.Vector3(Math.cos(door.yaw), 0, -Math.sin(door.yaw));
   function doorPart(w, h, y, depth, offset, material) {
@@ -1025,8 +1024,6 @@ export function createWorld(host) {
       material,
     );
   }
-  if (kind !== "market") doorPart(1.05, 2.31, 1.155, 0.015, 0, mat(0x595643));
-  if (kind !== "market") doorPart(0.23, 0.06, 0.98, 0.04, 0.35, mat(0xc2b99b));
   const exitSign = doorPart(
     0.81,
     0.3,
@@ -1039,8 +1036,7 @@ export function createWorld(host) {
     if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
       lightProps(material, flash, direction, lampOrigin);
     powered.push(material);
-    scene.add(new T.Mesh(mergeGeometries(list), material));
-    list.forEach((g) => g.dispose());
+    addScenery(scene, material, list, multiDraw);
   }
   const { enemy, pose } = createSlender();
   scene.add(enemy);
@@ -1118,11 +1114,10 @@ export function createWorld(host) {
       half = spread / 2,
       pos = flakes.geometry.attributes.position;
     flakes.position.set(camera.position.x, 0, camera.position.z);
+    const t = now / 1000, g = gust(t);
     for (let i = 0; i < pos.count; i++) {
       // Rajadas e redemoinhos: cada floco segue um campo de vento que muda.
-      const t = now / 1000,
-        g = gust(t),
-        px = pos.getX(i),
+      const px = pos.getX(i),
         pz = pos.getZ(i),
         py = pos.getY(i);
       const swirl = Math.sin(t * 1.3 + i * 0.37 + pz * 0.4),
@@ -1185,10 +1180,17 @@ export function createWorld(host) {
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    renderer.setDrawingBufferSize(w, h, pixelRatio(w, h, devicePixelRatio, renderScale));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     render();
+  }
+  function adapt(ms) {
+    const next = sample(ms);
+    if (next === renderScale) return;
+    renderScale = next;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (w && h) renderer.setDrawingBufferSize(w, h, pixelRatio(w, h, devicePixelRatio, next));
   }
   function render() {
     if (avatar.root.visible) {
@@ -1199,10 +1201,10 @@ export function createWorld(host) {
       camera.getWorldDirection(direction.value);
     }
     snowfall();
-    flicker();
     const now = performance.now(),
       dt = Math.min(0.05, (now - natureClock) / 1000);
     natureClock = now;
+    flicker(dt);
     const t = now / 1000;
     tickWind(t);
     const eye = camera.position,
@@ -1251,6 +1253,7 @@ export function createWorld(host) {
     flash,
     preview,
     syncDoors,
+    adapt,
     renderTape: createTapePass(renderer, render),
     resize,
   };

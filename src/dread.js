@@ -524,15 +524,24 @@ export function floorLitter(scene, kind, plan, center, tile, canvasTexture, rng)
   const leaves = kind === "market" ? material.clone() : null;
   if (leaves) leaves.map = canvasTexture(128, 128, (g, w, h) => litter.forest(g, w, h, pick), false);
   const geo = new T.PlaneGeometry(1.6, 1.6);
+  const piles = new Map();
+  const mesh = new T.Object3D();
   plan.forEach((row, z) =>
     [...row].forEach((v, x) => {
       if (v !== "." || pick() > 0.3) return;
       const forest = leaves && (z < 3 || z > 20 || (z > 6 && (x < 6 || x > 20)));
-      const mesh = new T.Mesh(geo, forest ? leaves : material);
+      const surface = forest ? leaves : material;
+      if (!piles.has(surface)) piles.set(surface, []);
       mesh.rotation.x = -Math.PI / 2;
       mesh.rotation.z = pick() * Math.PI * 2;
       mesh.position.set(center(x) + (pick() - 0.5) * tile * 0.5, 0.012, center(z) + (pick() - 0.5) * tile * 0.5);
-      scene.add(mesh);
+      mesh.updateMatrix();
+      piles.get(surface).push(mesh.matrix.clone());
     }),
   );
+  for (const [surface, transforms] of piles) {
+    const batch = new T.InstancedMesh(geo, surface, transforms.length);
+    transforms.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
+    scene.add(batch);
+  }
 }

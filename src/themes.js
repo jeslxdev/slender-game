@@ -748,7 +748,10 @@ export function pineTree(add, x, z, tall, random, mats, snowy, reach = 1, base =
       const cx = x + Math.cos(a) * len * 0.5,
         cz = z + Math.sin(a) * len * 0.5,
         cy = y - Math.sin(droop) * len * 0.5;
-      add.tilt(len, 0.05, 0.05, cx, cy, cz, mats.bark, 0, -a, -droop);
+      // A tapered branch sits between the two needle cards.
+      const reach = Math.cos(droop) * len;
+      add.limb([x, y, z], [x + Math.cos(a) * reach, y - Math.sin(droop) * len,
+        z + Math.sin(a) * reach], .042, .009, mats.bark);
       add.card(len * 1.1, 0.95, cx, cy + 0.04, cz, needle, -Math.PI / 2, -droop, -a);
       add.card(len * 1.0, 0.8, cx, cy, cz, needle, -Math.PI / 2 + 1.0, -droop, -a);
     }

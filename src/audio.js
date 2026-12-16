@@ -31,17 +31,67 @@ export function soundSystem() {
     }
   }
 
-  function startHiss() {
-    if (hiss) return hiss;
+  function noise() {
     if (!noiseBuffer) {
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
+    return noiseBuffer;
+  }
+
+  // Filtered scuff and low impact. Reuse the tape noise buffer at varying offsets.
+  const surfaces = {
+    office: [520, 0.115, 0.095, 65],
+    garage: [1650, 0.09, 0.12, 88],
+    snow: [2850, 0.235, 0.18, 53],
+    forest: [2040, 0.195, 0.16, 58],
+    market: [1190, 0.1, 0.12, 78],
+    vinyl: [2350, 0.075, 0.105, 97],
+  };
+  function step(kind, intensity, pan, pursuer = false) {
+    if (!ctx || !enabled || intensity <= 0) return;
+    const [hz, length, volume, thud] = surfaces[kind] || surfaces.office;
+    const now = ctx.currentTime,
+      end = now + length;
+    const output = ctx.createStereoPanner
+      ? ctx.createStereoPanner()
+      : ctx.createGain();
+    if (output.pan) output.pan.value = Math.max(-1, Math.min(1, pan));
+    output.connect(master);
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter();
+    source.buffer = noise();
+    filter.type = "bandpass";
+    filter.frequency.value =
+      hz * (0.9 + 0.2 * Math.random()) * (pursuer ? 0.62 : 1);
+    filter.Q.value = 0.65;
+    const scuff = ctx.createGain();
+    scuff.gain.setValueAtTime(0.0001, now);
+    scuff.gain.linearRampToValueAtTime(volume * intensity, now + 0.012);
+    scuff.gain.exponentialRampToValueAtTime(0.0001, end);
+    source.connect(filter).connect(scuff).connect(output);
+    source.start(now, Math.random() * 0.6);
+    source.stop(end);
+    const hit = ctx.createOscillator(),
+      envelope = ctx.createGain();
+    hit.type = "triangle";
+    hit.frequency.setValueAtTime(thud * (pursuer ? 0.9 : 1.35), now);
+    hit.frequency.exponentialRampToValueAtTime(42, end);
+    envelope.gain.setValueAtTime(0.11 * intensity, now);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+    hit.connect(envelope).connect(output);
+    hit.start(now);
+    hit.stop(end);
+    hit.onended = () => output.disconnect();
+  }
+
+  function startHiss() {
+    if (hiss) return hiss;
     const source = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
       gain = ctx.createGain();
-    source.buffer = noiseBuffer;
+    source.buffer = noise();
     source.loop = true;
     filter.type = "bandpass";
     filter.Q.value = 0.65;
@@ -152,7 +202,8 @@ export function soundSystem() {
     if (enabled) void loadBreath();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
   }
-  let fridge, indoors = false;
+  let fridge,
+    indoors = false;
   function market(inside, ring) {
     if (!ctx || !enabled) return;
     if (ring) {
@@ -205,6 +256,7 @@ export function soundSystem() {
     wake,
     level,
     tone,
+    step,
     breathe,
     interference,
     capture(duration) {

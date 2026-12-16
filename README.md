@@ -1,8 +1,8 @@
 # Slender / Backrooms
 
-Jogo de terror em primeira pessoa para navegador, em português. Explore o Nível 0, recolha as oito páginas espalhadas pelos corredores e volte à porta de serviço perto do ponto inicial. O Slender Man começa a perseguir você depois da primeira coleta. Manter a lanterna apontada para o rosto dele por um instante faz a figura recuar.
+Jogo de terror em primeira pessoa para navegador, em português. Recupere oito páginas e encontre a saída no Nível 0, na Rodovia 47, na Floresta, na Nevasca ou na Garagem. Na Rodovia 47, procure dinheiro nos veículos, compre e encha o galão e abasteça a viatura. Nos outros mapas, se faltar energia, acione três vezes o quadro antes de sair.
 
-O labirinto tem três áreas reconhecíveis: o escritório de papel de parede amarelo, o arquivo de gavetas metálicas e a manutenção com tubulações no teto. Depois da quinta página, o Slender pode reaparecer a uma distância menor pelos corredores.
+No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. Mantenha o facho da lanterna no rosto da figura até o círculo de foco se completar. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, principalmente com fones estéreo.
 
 ## Jogar localmente
 
@@ -15,6 +15,10 @@ npm run dev
 
 Abra o endereço local mostrado pelo Vite. O navegador precisa oferecer WebGL 2. As fontes, os sons e as texturas são carregados localmente ou gerados pelo jogo.
 
+Para gerar uma versão individual que funciona sem servidor, execute `npm run offline` após instalar as dependências. Abra `dist/Slender-Game.html` em um navegador com WebGL 2. O arquivo contém as fontes, texturas e o áudio. O comando `npm run build` recria a pasta `dist`, então gere o HTML individual por último.
+
+Para testar salas locais, use `npm ci --prefix server` e `node server/rooms.mjs` em outro terminal junto com `npm run dev`. O Vite encaminha as conexões de sala para a porta 5192.
+
 ## Controles
 
 | Ação                             | Computador                        |
@@ -24,6 +28,7 @@ Abra o endereço local mostrado pelo Vite. O navegador precisa oferecer WebGL 2.
 | Correr                           | Segurar Shift                     |
 | Recolher página ou abrir a saída | E                                 |
 | Alternar lanterna                | F                                 |
+| Comprar na loja da Rodovia 47     | Teclas 1 a 4, toque ou direcional do controle |
 | Pausar                           | Esc ou P                          |
 
 Se o navegador bloquear a captura do mouse, arraste a cena para olhar ao redor. Em telas sensíveis ao toque, use o controle à esquerda para andar, arraste à direita para olhar e toque no aviso de interação para recolher uma página ou abrir a porta.
@@ -45,6 +50,8 @@ npm run preview
 ```
 
 O build para hospedagem estática é gerado em `dist/`.
+
+A renderização agrupa os objetos estáticos por material e setor. Navegadores com `WEBGL_multi_draw` enviam vários setores visíveis em uma chamada. Os demais usam setores maiores. A resolução interna adapta-se à duração dos quadros, entre 70% e 100% da escala inicial, com limite de cerca de 2,07 milhões de pixels. A interface mantém a resolução da tela. O movimento reduzido do sistema desliga também a expansão do campo de visão durante a corrida e a oscilação das luzes.
 
 ## Áudio
 

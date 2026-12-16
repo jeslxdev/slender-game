@@ -18,7 +18,7 @@ function visitorId() {
   }
 }
 
-const visitor = visitorId();
+const visitor = location.protocol === "file:" ? null : visitorId();
 let run = null;
 let beat = 0;
 

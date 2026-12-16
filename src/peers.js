@@ -1,5 +1,6 @@
 // Os outros jogadores da sala: bonecos low-poly com lanterna e nome.
 import * as T from "three";
+import { assembly } from "./details.js";
 
 const colors = [0x3d6e8f, 0x8f5a3d, 0x4f8f3d, 0x7a3d8f];
 
@@ -17,32 +18,108 @@ function label(text) {
   g.fillText(text, 128, 32);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
-  const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const sprite = new T.Sprite(
+    new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true }),
+  );
   sprite.scale.set(0.9, 0.22, 1);
   return sprite;
 }
 
 function figure(index, name) {
   const root = new T.Group();
-  const cloth = new T.MeshBasicMaterial({ color: colors[index % colors.length] });
-  const skin = new T.MeshBasicMaterial({ color: 0xb98a68 });
-  const dark = new T.MeshBasicMaterial({ color: 0x23241f });
-  const part = (w, h, d, x, y, z, m) => {
-    const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y, z);
+  const cloth = colors[index % colors.length],
+    skin = 0xb98a68,
+    dark = 0x282725;
+  const body = assembly();
+  // The jacket, rucksack and head form one rigid mesh. Local forward is -Z.
+  const oval = (w, h, d) => new T.SphereGeometry(1, 10, 7).scale(w, h, d);
+  body.piece(
+    new T.CylinderGeometry(0.232, 0.184, 0.57, 10).scale(1, 1, 0.65),
+    cloth,
+    0,
+    1.13,
+    0,
+  );
+  body.piece(oval(0.25, 0.115, 0.16), cloth, 0, 1.385, 0);
+  body.piece(oval(0.12, 0.159, 0.135), skin, 0, 1.59, -0.014);
+  body.piece(oval(0.127, 0.106, 0.143), dark, 0, 1.664, 0);
+  body.box(0.2, 0.014, 0.11, dark, 0, 1.65, -0.138);
+  body.box(0.31, 0.39, 0.16, 0x494738, 0, 1.21, 0.167);
+  body.box(0.265, 0.15, 0.045, dark, 0, 1.14, 0.256);
+  body.box(0.23, 0.025, 0.01, 0xbdac78, 0, 1.3, 0.256);
+  for (const side of [-1, 1]) {
+    body.box(0.039, 0.43, 0.046, dark, side * 0.143, 1.227, -0.106);
+    body.piece(oval(0.011, 0.009, 0.006), dark, side * 0.045, 1.607, -0.139);
+  }
+  body.piece(
+    new T.CylinderGeometry(0.082, 0.053, 0.49, 8),
+    cloth,
+    -0.249,
+    1.15,
+    0.013,
+    0,
+    -0.1,
+  );
+  body.piece(oval(0.049, 0.079, 0.054), skin, -0.277, 0.866, 0.013);
+  body.piece(
+    new T.CylinderGeometry(0.079, 0.065, 0.29, 8),
+    cloth,
+    0.241,
+    1.283,
+    -0.067,
+    0.54,
+  );
+  body.piece(
+    new T.CylinderGeometry(0.065, 0.047, 0.304, 8),
+    cloth,
+    0.26,
+    1.225,
+    -0.27,
+    1.94,
+  );
+  body.piece(oval(0.056, 0.063, 0.066), skin, 0.26, 1.28, -0.44);
+  body.piece(
+    new T.CylinderGeometry(0.04, 0.04, 0.21, 10),
+    dark,
+    0.26,
+    1.3,
+    -0.466,
+    Math.PI / 2,
+  );
+  body.piece(
+    new T.CylinderGeometry(0.041, 0.069, 0.098, 10),
+    0x515451,
+    0.26,
+    1.3,
+    -0.574,
+    Math.PI / 2,
+  );
+  root.add(body.finish());
+  const legs = [-1, 1].map((side) => {
+    const leg = assembly();
+    leg.piece(
+      new T.CylinderGeometry(0.098, 0.065, 0.75, 8),
+      0x353839,
+      0,
+      -0.367,
+      0,
+    );
+    leg.box(0.145, 0.128, 0.245, dark, 0, -0.764, -0.043);
+    const mesh = leg.finish();
+    mesh.position.set(side * 0.105, 0.83, 0);
     root.add(mesh);
     return mesh;
-  };
-  part(0.42, 0.62, 0.24, 0, 1.12, 0, cloth);
-  part(0.24, 0.26, 0.24, 0, 1.6, 0, skin);
-  const legs = [part(0.16, 0.78, 0.18, -0.11, 0.39, 0, dark), part(0.16, 0.78, 0.18, 0.11, 0.39, 0, dark)];
-  part(0.12, 0.56, 0.14, -0.28, 1.12, 0, cloth);
-  const arm = part(0.12, 0.14, 0.5, 0.26, 1.28, -0.2, cloth);
-  part(0.06, 0.06, 0.2, 0.26, 1.3, -0.5, dark);
+  });
   // Feixe da lanterna: um cone translúcido que aponta para a frente.
   const beam = new T.Mesh(
     new T.ConeGeometry(0.9, 5, 10, 1, true),
-    new T.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.08, depthWrite: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({
+      color: 0xfff1c4,
+      transparent: true,
+      opacity: 0.08,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
   );
   beam.rotation.x = Math.PI / 2;
   beam.position.set(0.26, 1.3, -3.1);
@@ -50,7 +127,7 @@ function figure(index, name) {
   const tag = label(name);
   tag.position.y = 2.05;
   root.add(tag);
-  return { root, legs, arm, beam };
+  return { root, legs, beam };
 }
 
 export function createPeers(scene) {
@@ -60,7 +137,13 @@ export function createPeers(scene) {
     update(id, index, name, state, dt) {
       let p = list.get(id);
       if (!p) {
-        p = { ...figure(index, name), x: state.x, z: state.z, yaw: state.yaw, phase: 0 };
+        p = {
+          ...figure(index, name),
+          x: state.x,
+          z: state.z,
+          yaw: state.yaw,
+          phase: 0,
+        };
         scene.add(p.root);
         list.set(id, p);
       }
@@ -70,10 +153,15 @@ export function createPeers(scene) {
       const p = list.get(id);
       if (!p) return;
       scene.remove(p.root);
+      p.root.traverse((object) => {
+        if (object.isMesh) object.geometry.dispose();
+        object.material?.map?.dispose();
+        object.material?.dispose();
+      });
       list.delete(id);
     },
     clear() {
-      for (const id of [...list.keys()]) this.remove(id);
+      for (const id of list.keys()) this.remove(id);
     },
     animate(dt) {
       for (const p of list.values()) {
@@ -84,8 +172,9 @@ export function createPeers(scene) {
           dz = s.z - p.z;
         p.x += dx * k;
         p.z += dz * k;
-        p.yaw += Math.atan2(Math.sin(s.yaw - p.yaw), Math.cos(s.yaw - p.yaw)) * k;
-        const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
+        p.yaw +=
+          Math.atan2(Math.sin(s.yaw - p.yaw), Math.cos(s.yaw - p.yaw)) * k;
+        const speed = (Math.hypot(dx, dz) * k) / Math.max(dt, 0.001);
         p.phase += Math.min(speed, 5) * dt * 3;
         const swing = Math.min(1, speed / 2) * Math.sin(p.phase) * 0.5;
         p.legs[0].rotation.x = swing;

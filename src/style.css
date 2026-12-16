@@ -171,8 +171,26 @@ footer,
 #shop {
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -120%);
-  min-width: 300px;
+  transform: translate(-50%, -50%);
+  width: min(360px, 92vw);
+  max-height: 48dvh;
+  overflow: auto;
+  background: #11120ff5;
+  z-index: 4;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+#shop button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  border-bottom: 1px solid #ffffff22;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+#shop button:hover, #shop button:focus-visible {
+  background: #ffffff12;
 }
 #shop p {
   margin: 0 0 6px;
@@ -698,6 +716,28 @@ kbd {
 }
 #notice {
   top: 65px;
+}
+#focus {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: conic-gradient(#ffe4a0 var(--arc), #17160e70 0);
+  mask: radial-gradient(transparent 55%, black 59%);
+}
+#notice:not(:empty) ~ #errands {
+  top: 112px;
+}
+@media (max-height: 480px), (max-width: 620px) {
+  #notice:not(:empty) ~ #errands {
+    visibility: hidden;
+  }
+}
+#shop:not([hidden]) ~ #errands {
+  visibility: hidden;
 }
 #notice:empty {
   display: none;

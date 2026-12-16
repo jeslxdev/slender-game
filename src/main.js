@@ -1,3 +1,4 @@
+import { interactionPoints, chooseTarget, exitAction, focusTime } from "./interaction.js";
 import { controller } from "./gamepad.js";
 import { haunting, pressure } from "./haunting.js";
 import "./style.css";
@@ -177,7 +178,8 @@ $("maps").replaceChildren(
     return b;
   }),
 );
-setupLobby();
+if (location.protocol === "file:") $("coop-open").hidden = true;
+else setupLobby();
 net.onStart = () => start();
 net.onLeft = () => {
   if (session?.coop && (mode === "playing" || mode === "paused"))
@@ -314,7 +316,7 @@ function start() {
     physics: createPhysics(),
     x: center(SPAWN[0]),
     z: center(SPAWN[1]),
-    yaw: 0,
+    yaw: HIGHWAY ? -1.87 : 0,
     pitch: 0,
     stamina: freshStamina(),
     breathClock: 0,
@@ -333,6 +335,8 @@ function start() {
     time: 0,
     phase: 0,
     gait: 0,
+    sprint: 0,
+    lastDraw: 0,
     speed: 0,
     enemyPhase: 0,
     enemyGait: 0,
@@ -366,6 +370,7 @@ function start() {
   world.notes.forEach((m) => (m.visible = true));
   world.batteries.forEach((b) => (b.visible = true));
   if (HIGHWAY) roadside ||= createRoadside();
+  session.points = interactionPoints(world, roadside);
   closeShop();
   errandsHud();
   world.setPower(true);
@@ -642,12 +647,16 @@ function openShop() {
   if (!box) {
     box = document.createElement("div");
     box.id = "shop";
+    box.addEventListener("click", event => {
+      const item = event.target.closest("button[data-item]");
+      if (item && mode === "playing" && session.errands.shop) buy(Number(item.dataset.item));
+    });
     $("notice").after(box);
   }
   box.hidden = false;
   box.innerHTML =
     "<p>" + greet() + "</p>" +
-    ITEMS.map((it, i) => "<div><kbd>" + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></div>").join("") +
+    ITEMS.map((it, i) => '<button data-item="' + i + '"><kbd>' + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></button>").join("") +
     "<p class=\"cash\">No bolso: R$ " + e.cash + " • afaste-se para sair</p>";
   sound.tone(220, 0.12, 0.12);
 }
@@ -687,6 +696,7 @@ function light() {
     return;
   }
   session.light = !session.light;
+  sound.tone(session.light ? 760 : 450, .055, .11, "triangle");
   lampLabel();
 }
 $("touch-light").onclick = light;
@@ -749,6 +759,10 @@ function relocate(prey = quarry()) {
   s.gaze = 0;
   s.grace = s.haunt ? pressure(s.pages.size).grace : 2.5;
 }
+function repelTime(s) {
+  if (s.hunted) return 1.4;
+  return s.haunt ? pressure(s.pages.size).repel : 1.1 + s.pages.size * .08;
+}
 function chase(dt) {
   const s = session;
   if (!s.hunt) return;
@@ -766,15 +780,20 @@ function chase(dt) {
     proximity * proximity * (3 - 2 * proximity) * (inSight ? 1 : 0.28);
   const response = target > s.interference ? 7 : 3.5;
   s.interference += (target - s.interference) * (1 - Math.exp(-response * dt));
-  const watching =
-    (!s.dead &&
-      s.light &&
-      world.illuminates(s.enemyX, 2.23, s.enemyZ) &&
-      s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ)) ||
-    [...s.remote.values()].some((p) => p.alive !== false && p.look);
+  let watching = !s.dead && s.light &&
+    world.illuminates(s.enemyX, 2.23, s.enemyZ) &&
+    (prey.id === "me" ? inSight : s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ));
+  if (!watching) {
+    for (const p of s.remote.values()) {
+      if (p.alive !== false && p.look) {
+        watching = true;
+        break;
+      }
+    }
+  }
   let targetVX = 0,
     targetVZ = 0;
-  s.gaze = watching ? s.gaze + dt : 0;
+  s.gaze = focusTime(s.gaze, watching, dt);
   s.grace = Math.max(0, s.grace - dt);
   // Fora de vista ele vai atrás: reaparece mais perto, cada vez mais cedo.
   s.stalk = !inSight && d > 10 ? s.stalk + dt : 0;
@@ -785,7 +804,7 @@ function chase(dt) {
     sound.tone(52, 0.6, 0.18);
   }
   // Com mais páginas é preciso iluminar o rosto por mais tempo.
-  if (s.gaze > (difficulty?.repel ?? 1.1 + s.pages.size * 0.08)) {
+  if (s.gaze >= (difficulty?.repel ?? repelTime(s))) {
     relocate();
     sound.tone(74, 0.4, 0.24);
     note("A figura recuou.", 2);
@@ -894,7 +913,7 @@ function netTick(dt) {
     alive: !s.dead,
   });
   if (net.host) {
-    net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size });
+    net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size, gaze: s.gaze });
     const alive = !s.dead || [...s.remote.values()].some((p) => p.alive !== false);
     if (!alive && s.time > 3 && s.remote.size) {
       net.send({ k: "lost" });
@@ -1027,49 +1046,16 @@ function remoteMessage(from, data) {
   else if (data.k === "lost") finish(false);
 }
 function targeting() {
-  const s = session,
-    targets = world.notes
-      .map((m, i) => ({ x: m.position.x, z: m.position.z, id: i }))
-      .filter((p) => !s.pages.has(p.id));
-  world.batteries.forEach((b, i) => {
-    if (!s.batteries.has(i))
-      targets.push({ x: b.position.x, z: b.position.z, id: "bat-" + i });
-  });
-  if (!s.power)
-    targets.push({ x: world.breaker.x, z: world.breaker.z, id: "breaker" });
-  if (HIGHWAY && roadside && !s.hunter) {
-    for (const car of roadside.cars) {
-      if (s.errands.searched.has(car.id)) continue;
-      targets.push(car, { ...car, x: car.x - 1.6 }, { ...car, x: car.x + 1.6 });
-    }
-    if (s.errands.gallon === 1) roadside.pumps.forEach((p) => targets.push(p));
-    targets.push(roadside.clerk);
-  }
-  targets.push({ ...world.door, id: "exit" });
-  near = null;
-  let best = 2.25;
-  for (const p of targets) {
-    const dx = p.x - s.x,
-      dz = p.z - s.z,
-      d = Math.hypot(dx, dz);
-    if (
-      d < best &&
-      (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / Math.max(0.01, d) >
-        0.43 &&
-      s.physics.clearSight(s.x, s.z, p.x, p.z)
-    ) {
-      near = p.id;
-      best = d;
-    }
-  }
+  const s = session;
+  near = chooseTarget(s, near);
   if (near !== "clerk" && session.errands?.shop) closeShop();
   const button = $("interact");
-  button.hidden = near === null;
-  if (near !== null)
-    button.textContent =
+  if (button.hidden !== (near === null)) button.hidden = near === null;
+  if (near !== null) {
+    const label =
       (pad.active ? "[A]  " : isTouch() ? "" : "[E]  ") +
       (near === "clerk"
-        ? s.errands.shop ? (pad.active ? "Comprar com o direcional" : "Comprar: teclas 1 a 4") : "Falar com o atendente"
+        ? s.errands.shop ? (pad.active ? "Comprar com o direcional" : isTouch() ? "Fechar loja" : "Comprar com as teclas 1 a 4") : "Falar com o atendente"
         : String(near).startsWith("car-")
         ? "Revistar o carro"
         : String(near).startsWith("pump-")
@@ -1077,12 +1063,12 @@ function targeting() {
         : near === "breaker"
         ? "Religar o quadro (" + Math.round(s.repair * 100) + "%)"
         : near === "exit"
-        ? s.pages.size === 8
-          ? "Abrir saída"
-          : "Inspecionar saída"
+        ? exitAction(HIGHWAY, s)
         : String(near).startsWith("bat-")
           ? "Pegar pilhas"
           : "Recolher página");
+    if (button.textContent !== label) button.textContent = label;
+  }
 }
 function interact() {
   if (mode !== "playing" || session.dead) return;
@@ -1103,6 +1089,8 @@ function interact() {
   }
   if (near === "clerk") {
     if (!s.errands.shop) openShop();
+    else closeShop();
+    targeting();
     return;
   }
   if (String(near).startsWith("car-")) {
@@ -1189,7 +1177,9 @@ function collectPage(id, mine, who) {
   } else
     note(
       s.pages.size === 8
-        ? "Saída destrancada. Volte à porta perto do início."
+        ? HIGHWAY
+          ? s.errands.fueled ? "Volte à viatura para fugir." : "Abasteça a viatura para fugir."
+          : s.power ? "Volte à porta de saída." : "Religue o quadro para abrir a saída."
         : "Página recuperada • " + PAGES[id][2],
       4,
     );
@@ -1197,6 +1187,12 @@ function collectPage(id, mine, who) {
   targeting();
 }
 $("interact").onclick = interact;
+function surfaceAt(x, z) {
+  if (!HIGHWAY) return MAP.theme.kind;
+  if (insideMarket(x, z)) return "vinyl";
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  return (tz >= 3 && tz <= 6) || (tx >= 7 && tx <= 19 && tz >= 7 && tz <= 11) ? "market" : "forest";
+}
 function update(dt) {
   const s = session;
   s.time += dt;
@@ -1239,10 +1235,13 @@ function update(dt) {
   drive(player, vx, vz, (moving ? 18 : 26) * traction);
   if (s.hunter) hunterControl(dt);
   else if (!s.coop || net.host) chase(dt);
-  else follow();
+  else {
+    follow();
+    s.gaze = s.netEnemy?.gaze ?? 0;
+  }
   if (mode !== "playing") return;
   if (HIGHWAY) {
-    const ring = s.physics.slideDoors(dt, [...s.remote.values()]);
+    const ring = s.physics.slideDoors(dt, s.coop ? [...s.remote.values()] : undefined);
     world.syncDoors(s.physics.doors);
     sound.market(insideMarket(s.x, s.z), ring);
   }
@@ -1266,18 +1265,14 @@ function update(dt) {
     1,
     Math.max(0, (s.speed - WALK) / (SPRINT - WALK)),
   );
+  s.sprint += (intensity - s.sprint) * (1 - Math.exp(-6 * dt));
   const oldPhase = s.phase;
   if (s.speed > 0.08) s.phase += (Math.PI * travel) / (1.13 + 0.24 * intensity);
   s.gait +=
     (Math.min(1.35, s.speed / WALK) - s.gait) * (1 - Math.exp(-12 * dt));
   if (Math.floor(oldPhase / Math.PI) !== Math.floor(s.phase / Math.PI)) {
     const left = Math.floor(s.phase / Math.PI) % 2 === 0;
-    sound.tone(
-      left ? 66 : 60,
-      0.1 + 0.025 * intensity,
-      0.1 + 0.07 * intensity,
-      "triangle",
-    );
+    if (!s.dead) sound.step(surfaceAt(s.x, s.z), .88 + .55 * intensity, left ? -.12 : .12);
   }
 
   s.enemyX = enemy.position.x;
@@ -1285,7 +1280,17 @@ function update(dt) {
   const ex = s.enemyX - enemy.previousPosition.x,
     ez = s.enemyZ - enemy.previousPosition.z;
   const stride = Math.hypot(ex, ez);
+  const lastStep = Math.floor(s.enemyPhase / Math.PI);
   s.enemyPhase += (stride * Math.PI) / 1.12;
+  if (s.hunt && !s.dead && Math.floor(s.enemyPhase / Math.PI) !== lastStep) {
+    const dx = s.enemyX - s.x, dz = s.enemyZ - s.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 16) {
+      const clear = s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
+      const pan = (Math.cos(s.yaw) * dx - Math.sin(s.yaw) * dz) / Math.max(.1, distance);
+      sound.step(surfaceAt(s.enemyX, s.enemyZ), (1 - distance / 16) * (clear ? 1.65 : .47), pan, true);
+    }
+  }
   s.enemyGait +=
     (Math.min(1, stride / dt / 1.4) - s.enemyGait) * (1 - Math.exp(-12 * dt));
   const heading =
@@ -1303,6 +1308,13 @@ function draw(alpha) {
   const s = session,
     { player, enemy } = s.physics;
   const interpolate = (a, b) => a + (b - a) * alpha;
+  const dt = Math.min(.18, s.time - s.lastDraw);
+  s.lastDraw = s.time;
+  const fov = reducedMotion.matches ? 68 : 68 + 4 * s.sprint;
+  if (Math.abs(world.camera.fov - fov) > .01) {
+    world.camera.fov = fov;
+    world.camera.updateProjectionMatrix();
+  }
   const motion = reducedMotion.matches ? 0 : s.gait;
   const sway = Math.sin(s.phase) * 0.02 * motion;
   const rise = (0.45 - Math.cos(2 * s.phase) * 0.55) * 0.046 * motion;
@@ -1342,11 +1354,11 @@ function draw(alpha) {
     world.pose(s.enemyPhase, s.enemyGait, s.time, s.interference);
   // Com pouca carga a luz enfraquece e falha.
   const weak = s.battery < 0.2,
-    flicker = weak && Math.random() < 0.08 + (0.2 - s.battery) * 0.6;
+    flicker = weak && !reducedMotion.matches && Math.sin(s.time * 12.1) > .91 && Math.sin(s.time * 3.8) > .3;
   world.flash.value = s.hunter
     ? 0.7
-    : s.light && !flicker
-      ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1)
+    : s.light
+      ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1) * (flicker ? .35 : 1)
       : 0;
   world.avatar.pose({
     x,
@@ -1361,6 +1373,8 @@ function draw(alpha) {
     lift,
     aspect: world.camera.aspect,
     light: s.light,
+    battery: s.battery,
+    dt,
     reduced: reducedMotion.matches,
     physics: s.physics,
   });
@@ -1369,6 +1383,10 @@ function draw(alpha) {
     world.avatar.root.visible = false;
     world.enemy.visible = false;
   }
+  const focus = $("focus");
+  const progress = s.dead || !s.hunt || !s.light ? 0 : Math.min(1, s.gaze / repelTime(s));
+  if (focus.hidden !== !progress) focus.hidden = !progress;
+  if (progress) focus.style.setProperty("--arc", Math.round(progress * 360) + "deg");
   const percent = Math.floor(s.stamina.reserve * 100);
   const meter = $("stamina-meter");
   const state = s.stamina.exhausted ? "RECUPERANDO" : "FÔLEGO";
@@ -1387,7 +1405,10 @@ function draw(alpha) {
         : percent + "%, corrida disponível",
     );
   }
-  if (performance.now() > noticeUntil) $("notice").textContent = "";
+  if (noticeUntil && performance.now() > noticeUntil) {
+    $("notice").textContent = "";
+    noticeUntil = 0;
+  }
   targeting();
   const echo = s.haunt?.(s, world, sound) ?? 0;
   const glimpse = s.haunt && !s.hunt && world.enemy.visible;
@@ -1462,6 +1483,7 @@ function run() {
   let accumulator = 0;
   function frame(t) {
     if (mode !== "playing") return;
+    world.adapt(t - last);
     accumulator += Math.min(0.18, (t - last) / 1000);
     last = t;
     while (accumulator >= TICK && mode === "playing") {

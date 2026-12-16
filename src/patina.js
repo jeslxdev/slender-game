@@ -96,7 +96,8 @@ export function lightProps(material, flash, direction, lampOrigin) {
         vec3 delta = propPos - lampOrigin;
         vec3 n = normalize(propNormal);
         float facing = max(0., dot(n, normalize(vec3(-.5,1.,.35))));
-        float beam = smoothstep(.83,.975,dot(normalize(delta),flashDirection));
+        float alignment = dot(normalize(delta),flashDirection);
+        float beam = .54*smoothstep(.82,.975,alignment)+.73*smoothstep(.965,.997,alignment);
         float incidence = .24 + .76*abs(dot(n,normalize(delta)));
         float ao = .60 + .40*smoothstep(.0,.45,propPos.y);
         diffuseColor.rgb *= ao*(.49 + .55*facing + vec3(1.,.97,.84)*flashPower*beam*incidence/(1.+dot(delta,delta)*.09));`);

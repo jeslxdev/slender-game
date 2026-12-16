@@ -61,8 +61,8 @@ export function createPlayer() {
     seam = cloth(0x33392e),
     pants = cloth(0x393c3e);
   const boot = cloth(0x282320),
-    skin = cloth(0xbd8c71);
-  const rubber = cloth(0x252a2a),
+    skin = new T.MeshLambertMaterial({color: 0xb88064});
+  const rubber = new T.MeshLambertMaterial({color: 0x343936}),
     metal = new T.MeshPhongMaterial({ color: 0x555e5b, shininess: 28 });
   const brass = cloth(0xb09a68),
     glass = new T.MeshBasicMaterial({ color: 0xffe9b5 });
@@ -137,7 +137,7 @@ export function createPlayer() {
   function barrel(back, front, rBack, rFront, material) {
     const m = part(
       grip,
-      new T.CylinderGeometry(rBack, rFront, back - front, 14),
+      new T.CylinderGeometry(rBack, rFront, back - front, 20),
       material,
       0,
       0,
@@ -147,10 +147,29 @@ export function createPlayer() {
     return m;
   }
   barrel(0.066, -0.1, 0.032, 0.035, metal);
-  barrel(0.069, 0.054, 0.036, 0.036, rubber);
+  // Recessed switch, retaining ring and knurled rear cap.
+  barrel(.069, .054, .036, .036, rubber);
+  barrel(.071, .068, .032, .034, metal);
+  barrel(.072, .071, .026, .028, brass);
+  barrel(.074, .072, .022, .024, rubber);
+  barrel(.075, .074, .015, .017, seam);
+  for (let j = 0; j < 16; j++) {
+    const a = Math.PI * j / 8;
+    const rib = part(grip, new T.BoxGeometry(.004, .004, .014), rubber,
+      Math.sin(a)*.036, Math.cos(a)*.036, .061);
+    rib.rotation.z = -a;
+  }
+  const power = new T.MeshBasicMaterial();
+  const diode = part(grip, new T.BoxGeometry(.013,.004,.001), power, 0, .004, .0757);
+  diode.name = "charge";
   for (let j = 0; j < 7; j++)
     barrel(0.048 - j * 0.02, 0.043 - j * 0.02, 0.036, 0.036, rubber);
   barrel(-0.1, -0.164, 0.036, 0.061, metal);
+  barrel(-.102, -.112, .04, .044, brass);
+  for (let i = 0; i < 3; i++) {
+    const z = -.118 - i * .011, radius = .047 + i * .0045;
+    barrel(z, z - .005, radius, radius + .002, rubber);
+  }
   barrel(-0.156, -0.165, 0.058, 0.061, brass);
   barrel(-0.164, -0.184, 0.063, 0.063, rubber);
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
@@ -232,6 +251,8 @@ export function createPlayer() {
     lift,
     aspect,
     light,
+    battery = 1,
+    dt = 1/60,
     reduced,
     physics,
   }) {
@@ -260,7 +281,8 @@ export function createPlayer() {
     left.rotation.x = -Math.sin(phase) * 0.3 * forward;
     const sway = reduced ? 0 : gait,
       breath = reduced ? lift * 0.33 : lift;
-    lowered += ((light ? 0 : 1) - lowered) * 0.08;
+    lowered += ((light ? 0 : 1) - lowered) * (1 - Math.exp(-7 * dt));
+    power.color.setHex(!light ? 0x282725 : battery <= .2 ? 0xff4421 : battery < .5 ? 0xffb241 : 0x94e4a0);
     const offsetX = Math.min(0.182, Math.max(0.07, aspect * 0.12));
     const reach = 0.45 - 0.12 * lowered,
       drop =
