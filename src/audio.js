@@ -1,5 +1,6 @@
 import breathUrl from "./assets/heavy-breathing.mp3";
-import { BREATH_LOOP, breathRate } from "./breathing.js";
+import { renderFoley } from "./foley.js";
+import { BREATH_LOOP, breathRate, heartBpm } from "./breathing.js";
 
 export function soundSystem() {
   let ctx,
@@ -40,50 +41,60 @@ export function soundSystem() {
     return noiseBuffer;
   }
 
-  // Filtered scuff and low impact. Reuse the tape noise buffer at varying offsets.
-  const surfaces = {
-    office: [520, 0.115, 0.095, 65],
-    garage: [1650, 0.09, 0.12, 88],
-    snow: [2850, 0.235, 0.18, 53],
-    forest: [2040, 0.195, 0.16, 58],
-    market: [1190, 0.1, 0.12, 78],
-    vinyl: [2350, 0.075, 0.105, 97],
-  };
-  function step(kind, intensity, pan, pursuer = false) {
-    if (!ctx || !enabled || intensity <= 0) return;
-    const [hz, length, volume, thud] = surfaces[kind] || surfaces.office;
-    const now = ctx.currentTime,
-      end = now + length;
-    const output = ctx.createStereoPanner
-      ? ctx.createStereoPanner()
-      : ctx.createGain();
-    if (output.pan) output.pan.value = Math.max(-1, Math.min(1, pan));
+  const buffers = new Map();
+  let lastStep = 0, pulse = null, nextBeat = 0;
+  function effect(kind, volume = .31, pan = 0, speed = 1, delay = 0, variant = 0) {
+    if (!ctx || !enabled || volume <= 0) return;
+    const key = kind + variant;
+    if (!buffers.has(key)) {
+      const data = renderFoley(kind, ctx.sampleRate, variant);
+      const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      buffer.getChannelData(0).set(data);
+      buffers.set(key, buffer);
+    }
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffers.get(key);
+    source.playbackRate.value = speed;
+    gain.gain.value = volume;
+    source.connect(gain);
+    const output = pan && ctx.createStereoPanner ? ctx.createStereoPanner() : gain;
+    if (output !== gain) {
+      output.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.connect(output);
+    }
     output.connect(master);
-    const source = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter();
-    source.buffer = noise();
-    filter.type = "bandpass";
-    filter.frequency.value =
-      hz * (0.9 + 0.2 * Math.random()) * (pursuer ? 0.62 : 1);
-    filter.Q.value = 0.65;
-    const scuff = ctx.createGain();
-    scuff.gain.setValueAtTime(0.0001, now);
-    scuff.gain.linearRampToValueAtTime(volume * intensity, now + 0.012);
-    scuff.gain.exponentialRampToValueAtTime(0.0001, end);
-    source.connect(filter).connect(scuff).connect(output);
-    source.start(now, Math.random() * 0.6);
-    source.stop(end);
-    const hit = ctx.createOscillator(),
-      envelope = ctx.createGain();
-    hit.type = "triangle";
-    hit.frequency.setValueAtTime(thud * (pursuer ? 0.9 : 1.35), now);
-    hit.frequency.exponentialRampToValueAtTime(42, end);
-    envelope.gain.setValueAtTime(0.11 * intensity, now);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-    hit.connect(envelope).connect(output);
-    hit.start(now);
-    hit.stop(end);
-    hit.onended = () => output.disconnect();
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+      if (output !== gain) output.disconnect();
+      if (pulse?.source === source) pulse = null;
+    };
+    source.start(ctx.currentTime + delay);
+    return { source, gain };
+  }
+
+  function step(kind, intensity, pan, pursuer = false) {
+    lastStep = (lastStep + 1 + Math.floor(Math.random() * 3)) % 4;
+    const speed = (.93 + Math.random() * .14) * (pursuer ? .76 : 1);
+    effect(kind, .39 * intensity, pan, speed, 0, lastStep);
+  }
+
+  function heartbeat(effort) {
+    if (!ctx || !enabled || effort < .04) {
+      if (pulse) {
+        pulse.gain.gain.setTargetAtTime(0, ctx.currentTime, .012);
+        pulse.source.stop(ctx.currentTime + .06);
+        pulse = null;
+      }
+      nextBeat = 0;
+      return;
+    }
+    // Advance on the audio clock, with no timers surviving pause or a lost round.
+    const now = ctx.currentTime;
+    if (now + .045 < nextBeat) return;
+    const when = Math.max(now, nextBeat);
+    pulse = effect("pulse", .54 * effort, 0, 1, when - now);
+    nextBeat = when + 60 / heartBpm(effort);
   }
 
   function startHiss() {
@@ -135,6 +146,7 @@ export function soundSystem() {
   }
 
   function stopBreath() {
+    heartbeat(0);
     if (!breath) return;
     const now = ctx.currentTime;
     breathGain.gain.cancelScheduledValues(now);
@@ -145,10 +157,12 @@ export function soundSystem() {
   }
 
   function breathe(effort, clock) {
-    if (!ctx || !enabled || !breathBuffer || effort <= 0) {
+    if (!ctx || !enabled || effort <= 0) {
       stopBreath();
       return clock;
     }
+    heartbeat(effort);
+    if (!breathBuffer) return clock;
     if (!breath) {
       const source = ctx.createBufferSource(),
         gain = ctx.createGain();
@@ -206,10 +220,7 @@ export function soundSystem() {
     indoors = false;
   function market(inside, ring) {
     if (!ctx || !enabled) return;
-    if (ring) {
-      tone(988, 0.58, 0.13);
-      tone(1480, 0.34, 0.045);
-    }
+    if (ring) effect("door");
     if (inside === indoors) return;
     indoors = inside;
     if (!fridge) {
@@ -219,7 +230,7 @@ export function soundSystem() {
       for (const hz of [119.6, 120.2, 239.9]) {
         const motor = ctx.createOscillator();
         motor.frequency.value = hz;
-        motor.type = "triangle";
+        motor.type = "sine";
         motor.connect(fridge);
         motor.start();
       }
@@ -239,23 +250,11 @@ export function soundSystem() {
         0.12,
       );
   }
-  function tone(hz, duration, volume, type = "sine") {
-    if (!ctx || !enabled) return;
-    const o = ctx.createOscillator(),
-      g = ctx.createGain();
-    o.type = type;
-    o.frequency.value = hz;
-    g.gain.setValueAtTime(volume, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
-    o.connect(g).connect(master);
-    o.start();
-    o.stop(ctx.currentTime + duration);
-  }
   return {
     market,
     wake,
     level,
-    tone,
+    effect,
     step,
     breathe,
     interference,
@@ -263,20 +262,8 @@ export function soundSystem() {
       stopBreath();
       if (!ctx || !enabled) return;
       const start = ctx.currentTime;
-      // A low impact, a short silence, then a pair of detuned descending tones.
-      tone(67, .46, .24, "triangle");
-      for (const hz of [186,193]) {
-        const o = ctx.createOscillator(), envelope = ctx.createGain();
-        o.type = "sawtooth";
-        o.frequency.setValueAtTime(hz,start+.62);
-        o.frequency.exponentialRampToValueAtTime(hz*.24,start+duration);
-        envelope.gain.setValueAtTime(0,start+.62);
-        envelope.gain.linearRampToValueAtTime(.067,start+.71);
-        envelope.gain.exponentialRampToValueAtTime(.001,start+duration);
-        o.connect(envelope).connect(master);
-        o.start(start+.62);
-        o.stop(start+duration);
-      }
+      effect("slam", .53);
+      effect("scrape", .49, 0, 1, .62);
       const { filter, gain, source } = startHiss();
       filter.frequency.setValueAtTime(filter.frequency.value, start);
       filter.frequency.exponentialRampToValueAtTime(

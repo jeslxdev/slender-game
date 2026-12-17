@@ -61,7 +61,7 @@ export function haunting() {
           return 0;
         }
         until = time + 0.55 + pages.size * 0.07;
-        sound.tone(67, 0.45, 0.16, "triangle");
+        sound.effect("rush", .23, side * .55);
       }
       if (!early || pages.size >= 2) {
         echo = time + 2.2;
@@ -71,7 +71,7 @@ export function haunting() {
     }
     if (time >= echo) return 0;
     if (steps && echo - time <= 0.65 + steps * 0.44) {
-      sound.tone(78 + steps * 5, 0.19, 0.14, "triangle");
+      sound.step("office", .75 - .09 * steps, side * .55, true);
       steps--;
     }
     return Math.sin(Math.PI * (echo - time) / 2.2);

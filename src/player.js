@@ -96,6 +96,9 @@ export function createPlayer() {
     );
     pocket.rotation.y = -side * 0.3;
   }
+  // Bolso lateral da jaqueta, à altura do quadril direito.
+  part(chest, new T.BoxGeometry(.097,.18,.072), jacket, .145,.119,-.118);
+  part(chest, new T.BoxGeometry(.104,.032,.081), seam, .145,.209,-.119);
   batch(chest);
   oval(root, pants, 0, 0.84, 0.07, 0.176, 0.11, 0.105);
 
@@ -176,7 +179,7 @@ export function createPlayer() {
   lens.position.z = -0.19;
   part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
   // Seções elípticas em milímetros, perpendiculares à curva de cada dedo.
-  function sculpt(rows, reference) {
+  function sculpt(rows, reference, parent = grip) {
     const points = rows.map(([x, y, z]) => vector(x, y, z).multiplyScalar(0.001));
     const vertices = [], indices = [], sides = 10;
     rows.forEach(([, , , r, depth = r], i) => {
@@ -199,7 +202,7 @@ export function createPlayer() {
     geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(vertices.length / 3 * 2), 2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    part(grip, geometry, skin);
+    part(parent, geometry, skin);
   }
   sculpt([
     [46, 0, -39, 0], [46, 0, -30, 12, 22], [47, 0, -12, 15, 30],
@@ -223,6 +226,24 @@ export function createPlayer() {
   const nail = oval(grip, cloth(0xd6a88d), 0.005, 0.0557, -0.028, 0.007, 0.0015, 0.008);
   nail.rotation.set(-0.16, 0.2, -0.08);
   batch(grip);
+  grip.name = "held-torch";
+
+  // Local origin at the wrist, fingers loosely curled toward the thigh.
+  const hand = new T.Group();
+  hand.name = "relaxed-hand";
+  root.add(hand);
+  const across = vector(1,0,0);
+  sculpt([[0,10,0,0],[0,4,0,27,27],[0,-32,-3,42,24],
+    [0,-68,-3,43,19],[-2,-82,-2,37,14],[0,-91,0,0]],across,hand);
+  for (const [z,r,len] of [[-32,10,75],[-11,10.5,82],[10,10,76],[29,8.5,60]]) {
+    const base = -71 + (z>20?8:0);
+    sculpt([[0,base+8,z,0],[0,base,z,r],[-2,base-len*.36,z,r],
+      [-9,base-len*.68,z,r*.89],[-18,base-len*.91,z,r*.77],
+      [-21,base-len,z,0]],vector(0,0,1),hand);
+  }
+  sculpt([[-6,-16,-20,0],[-10,-28,-30,16],[-15,-47,-45,13],
+    [-23,-66,-52,11],[-29,-83,-50,9],[-31,-89,-49,0]],across,hand);
+  batch(hand);
 
   const upper = link(root, jacket, 0.083, 0.063),
     fore = link(root, jacket, 0.068, 0.042),
@@ -236,8 +257,10 @@ export function createPlayer() {
   const tip = vector(0, 0, 0),
     start = vector(0, 0, 0),
     end = vector(0, 0, 0);
-  // 0 com a lanterna erguida, 1 com ela abaixada junto ao corpo.
-  let lowered = 0;
+  // A single reversible timeline prevents snapping on rapid toggles.
+  const pocket = vector(), rest = vector(), pocketRotation = new T.Quaternion()
+    .setFromEuler(new T.Euler(-Math.PI/2,0,-.06,"YXZ"));
+  let stow = 0;
   function pose({
     x,
     y,
@@ -252,6 +275,7 @@ export function createPlayer() {
     aspect,
     light,
     battery = 1,
+    reset = false,
     dt = 1/60,
     reduced,
     physics,
@@ -281,12 +305,16 @@ export function createPlayer() {
     left.rotation.x = -Math.sin(phase) * 0.3 * forward;
     const sway = reduced ? 0 : gait,
       breath = reduced ? lift * 0.33 : lift;
-    lowered += ((light ? 0 : 1) - lowered) * (1 - Math.exp(-7 * dt));
+    const target = light ? 0 : 1;
+    stow = reduced || reset ? target : T.MathUtils.clamp(stow + (light ? -1 : 1)*dt/.52,0,1);
+    const lower = T.MathUtils.smoothstep(stow,0,.68);
+    const release = T.MathUtils.smoothstep(stow,.68,1);
+    grip.visible = stow < .68;
+    hand.visible = !grip.visible;
     power.color.setHex(!light ? 0x282725 : battery <= .2 ? 0xff4421 : battery < .5 ? 0xffb241 : 0x94e4a0);
     const offsetX = Math.min(0.182, Math.max(0.07, aspect * 0.12));
-    const reach = 0.45 - 0.12 * lowered,
-      drop =
-        -0.148 - 0.2 * lowered + breath * 0.76 + (reduced ? 0 : bounce * 0.45);
+    const reach = .45;
+    const drop = -.148 + breath*.76 + (reduced ? 0 : bounce*.45);
     grip.position.set(
       offsetX + 0.009 * Math.sin(phase) * sway,
       1.58 + drop * Math.cos(pitch) + reach * Math.sin(pitch),
@@ -296,14 +324,18 @@ export function createPlayer() {
     );
     grip.rotation.set(
       pitch +
-        0.105 -
-        0.95 * lowered +
+        0.105 +
         breath * 0.8 +
         0.024 * Math.cos(2 * phase) * sway,
       0.105,
       -0.32 + 0.02 * Math.sin(phase) * sway,
       "YXZ",
     );
+    pocket.set(.15,1.077+bounce+lift,chest.position.z-.123);
+    grip.position.lerp(pocket,lower);
+    grip.position.x += .052*Math.sin(Math.PI*lower);
+    grip.rotation.order = "YXZ";
+    grip.quaternion.slerp(pocketRotation,lower);
     tip.copy(lens.position).applyQuaternion(grip.quaternion).add(grip.position);
     start.set(x, y + 1.35, z);
     end.set(
@@ -311,7 +343,7 @@ export function createPlayer() {
       y + tip.y,
       z - tip.x * sin + tip.z * cos,
     );
-    const clearance = physics.lampClearance(start, end);
+    const clearance = grip.visible ? physics.lampClearance(start, end) : 1;
     if (clearance < 1) {
       grip.position.x -= tip.x * (1 - clearance);
       grip.position.y -= (tip.y - 1.35) * (1 - clearance);
@@ -321,11 +353,19 @@ export function createPlayer() {
       .set(0.041, -0.017, 0.102)
       .applyQuaternion(grip.quaternion)
       .add(grip.position);
+    if (hand.visible) {
+      const swing = reduced ? 0 : Math.sin(phase)*forward*.36;
+      rest.set(.244+.012*sway, .823+bounce+.048*Math.abs(swing), .005+.51*swing);
+      wrist.lerp(rest,release);
+      wrist.x += .046*Math.sin(Math.PI*release);
+      hand.position.copy(wrist);
+      hand.rotation.set(-swing-.14,.09,-.05);
+    }
     armAxis.subVectors(wrist, shoulder);
     const length = armAxis.length();
     armAxis.normalize();
     pole
-      .set(0.35, -1, 0.18)
+      .set(.35, -1, .18+.92*lower)
       .addScaledVector(armAxis, -pole.dot(armAxis))
       .normalize();
     elbow
@@ -341,5 +381,7 @@ export function createPlayer() {
     segment(cuff, cuffStart, wrist);
     glass.color.setHex(light ? 0xffe9b5 : 0x545b52);
   }
-  return { root, lens, pose };
+  return { root, lens, pose, get beamStrength() {
+    return 1-T.MathUtils.smoothstep(stow,.02,.43);
+  } };
 }

@@ -3,24 +3,7 @@ import { residue } from "./residue.js";
 // marcas nas paredes e sujeira no chão. Texturas de contato e traços em canvas.
 import tracesUrl from "./assets/hand-traces.png";
 import * as T from "three";
-
-function handwriting(g, text, x, y, size, color, random, tilt = 0) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(tilt);
-  g.fillStyle = color;
-  g.font = "italic " + size + "px Georgia, 'Times New Roman', serif";
-  let cx = 0;
-  for (const ch of text) {
-    g.save();
-    g.translate(cx, (random() - 0.5) * size * 0.12);
-    g.rotate((random() - 0.5) * 0.12);
-    g.fillText(ch, 0, 0);
-    g.restore();
-    cx += g.measureText(ch).width * (0.92 + random() * 0.12);
-  }
-  g.restore();
-}
+import { handwriting } from "./lettering.js";
 
 function scrawl(g, x, y, w, random, color) {
   // Linha de texto ilegível: rabiscos que parecem escrita apressada.
@@ -321,16 +304,7 @@ const marks = [
   (g, w, h, random) => {
     const phrases = ["ELE ESTÁ AQUI", "NÃO CORRA", "8 PÁGINAS", "SEM SAÍDA", "ATRÁS DE VOCÊ", "NÃO OLHE"];
     const text = phrases[Math.floor(random() * phrases.length)];
-    g.font = "italic 30px Georgia, serif";
-    const size = Math.min(31, 30 * (w - 30) / g.measureText(text).width);
-    g.save();
-    g.translate(w / 2, h / 2);
-    g.rotate((random() - 0.5) * 0.3);
-    g.font = "italic " + size + "px Georgia, serif";
-    const left = -g.measureText(text).width / 2;
-    handwriting(g, text, left, 9, size, "rgba(62,13,8,.92)", random);
-    handwriting(g, text, left + 1, 10, size, "rgba(90,18,9,.32)", random);
-    g.restore();
+    handwriting(g, text, w / 2, h / 2, 43, "rgba(79,12,6,.96)", random, (random() - .5) * .22, true);
   },
   // Mancha que escorre do alto.
   (g, w, h, random) => {
@@ -405,6 +379,7 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
         const choices = hand ? hands : materials;
         const index = Math.floor(pick() * choices.length);
         const mesh = new T.Mesh(geo, choices[index]);
+        if (!hand && Math.floor(index / 3) === 1) mesh.name = "warning";
         if (hand) {
           const size = 0.92 + pick() * 0.34;
           mesh.scale.set((pick() > 0.5 ? 1 : -1) * size * (index === 2 ? 0.66 : 0.4), size * 1.24, 1);

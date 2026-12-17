@@ -4,6 +4,8 @@ const intakes = [
   0, 1.3, 2.63, 3.94, 5.23, 6.56, 7.94, 9.29, 10.66, 12.08, 13.83,
 ];
 export const BREATH_LOOP = intakes.at(-1);
+export const exertion = (reserve) => Math.max(0, Math.min(1, 1 - reserve)) ** 1.55;
+export const heartBpm = (effort) => 68 + 82 * effort;
 export const breathRate = (effort) => 0.96 + 0.1 * effort;
 export function chestLift(restPhase, clock, effort) {
   const t = clock % BREATH_LOOP;

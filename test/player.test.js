@@ -15,6 +15,40 @@ test("o peito sobe e desce a cada ciclo, inclusive na emenda do áudio", () => {
   assert.ok(Math.abs(chestLift(0, BREATH_LOOP - 0.001, 1) - valley) < 0.0001);
 });
 
+test("a lanterna vai ao bolso, libera a mão e pode inverter o movimento", () => {
+  const avatar = createPlayer();
+  const hand = avatar.root.getObjectByName("relaxed-hand");
+  const physics = createPhysics();
+  function pose(light, dt, reduced = false) {
+    avatar.pose({
+      x:5.4, y:0, z:5.4, yaw:0, pitch:-1.42, phase:0, gait:0,
+      velocityX:0, velocityZ:0, lift:0, aspect:1.6,
+      light, dt, reduced, physics,
+    });
+  }
+  pose(true, 0);
+  assert.equal(hand.visible, false);
+  pose(false, .13);
+  const partial = avatar.beamStrength;
+  assert.ok(partial > 0 && partial < 1);
+  pose(false, 0);
+  assert.equal(avatar.beamStrength, partial);
+  pose(true, .13);
+  assert.equal(avatar.beamStrength, 1);
+  pose(false, .53);
+  assert.equal(avatar.lens.parent.visible, false);
+  assert.equal(hand.visible, true);
+  assert.ok(hand.position.y < 1);
+  pose(true, .1);
+  assert.equal(avatar.beamStrength, 0);
+  pose(true, .43);
+  assert.equal(avatar.lens.parent.visible, true);
+  assert.equal(hand.visible, false);
+  pose(false, 0, true);
+  assert.equal(hand.visible, true);
+  assert.equal(avatar.beamStrength, 0);
+});
+
 test("a lente acompanha a respiração e o braço recua antes da parede", () => {
   const avatar = createPlayer();
   const state = {

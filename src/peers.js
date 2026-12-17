@@ -61,39 +61,17 @@ function figure(index, name) {
     -0.1,
   );
   body.piece(oval(0.049, 0.079, 0.054), skin, -0.277, 0.866, 0.013);
-  body.piece(
-    new T.CylinderGeometry(0.079, 0.065, 0.29, 8),
-    cloth,
-    0.241,
-    1.283,
-    -0.067,
-    0.54,
-  );
-  body.piece(
-    new T.CylinderGeometry(0.065, 0.047, 0.304, 8),
-    cloth,
-    0.26,
-    1.225,
-    -0.27,
-    1.94,
-  );
-  body.piece(oval(0.056, 0.063, 0.066), skin, 0.26, 1.28, -0.44);
-  body.piece(
-    new T.CylinderGeometry(0.04, 0.04, 0.21, 10),
-    dark,
-    0.26,
-    1.3,
-    -0.466,
-    Math.PI / 2,
-  );
-  body.piece(
-    new T.CylinderGeometry(0.041, 0.069, 0.098, 10),
-    0x515451,
-    0.26,
-    1.3,
-    -0.574,
-    Math.PI / 2,
-  );
+  const arm = assembly(), torch = assembly();
+  arm.piece(new T.CylinderGeometry(.079,.065,.29,8),cloth,0,-.145,0);
+  arm.piece(new T.CylinderGeometry(.065,.047,.304,8),cloth,0,-.44,0);
+  arm.piece(oval(.05,.077,.048),skin,0,-.622,0);
+  const right = arm.finish();
+  right.position.set(.254,1.395,0);
+  torch.piece(new T.CylinderGeometry(.04,.04,.21,10),dark,0,-.636,0);
+  torch.piece(new T.CylinderGeometry(.041,.069,.098,10),0x515451,0,-.775,0);
+  const lamp = torch.finish();
+  right.add(lamp);
+  root.add(right);
   root.add(body.finish());
   const legs = [-1, 1].map((side) => {
     const leg = assembly();
@@ -122,12 +100,12 @@ function figure(index, name) {
     }),
   );
   beam.rotation.x = Math.PI / 2;
-  beam.position.set(0.26, 1.3, -3.1);
+  beam.position.set(.254,1.28,-3.31);
   root.add(beam);
   const tag = label(name);
   tag.position.y = 2.05;
   root.add(tag);
-  return { root, legs, beam };
+  return { root, legs, beam, right, lamp };
 }
 
 export function createPeers(scene) {
@@ -181,7 +159,10 @@ export function createPeers(scene) {
         p.legs[1].rotation.x = -swing;
         p.root.position.set(p.x, 0, p.z);
         p.root.rotation.y = p.yaw;
-        p.beam.visible = !!s.light;
+        const aim = s.light ? 1.43 : .07-swing;
+        p.right.rotation.x += (aim-p.right.rotation.x)*k;
+        p.lamp.visible = !!s.light || p.right.rotation.x > .67;
+        p.beam.visible = !!s.light && p.right.rotation.x > 1.28;
         p.root.visible = s.alive !== false;
       }
     },

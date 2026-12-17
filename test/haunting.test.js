@@ -28,7 +28,7 @@ for (const aspect of [0.55, 1.6, 2.35]) {
     const haunt = haunting();
     const frame = time => {
       s.time = time;
-      return haunt(s, { camera, enemy, pose() {} }, { tone() {} });
+      return haunt(s, { camera, enemy, pose() {} }, { effect() {}, step() {} });
     };
     frame(7);
     frame(7.1);
@@ -53,9 +53,9 @@ test("Alucinações tardias não reposicionam nem escondem o perseguidor", () =>
   const sounds = [];
   for (const time of [7, 7.3, 7.8, 8.3, 10]) {
     s.time = time;
-    haunt(s, { enemy }, { tone: hz => sounds.push(hz) });
+    haunt(s, { enemy }, { step: kind => sounds.push(kind) });
   }
-  assert.equal(sounds.length, 3);
+  assert.deepEqual(sounds, ["office", "office", "office"]);
   assert.deepEqual(enemy.position.toArray(), [3, 0, 4]);
   assert.equal(enemy.visible, true);
 });

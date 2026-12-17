@@ -12,7 +12,7 @@ import { playCapture } from "./capture.js";
 import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
 const HIGHWAY = MAP.id === "mercado";
 let roadside = null;
-import { BREATH_LOOP, breathRate, chestLift } from "./breathing.js";
+import { BREATH_LOOP, breathRate, chestLift, exertion } from "./breathing.js";
 import {
   trackEnd,
   trackPage,
@@ -675,7 +675,6 @@ function openShop() {
     "<p>" + greet() + "</p>" +
     ITEMS.map((it, i) => '<button data-item="' + i + '"><kbd>' + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></button>").join("") +
     "<p class=\"cash\">No bolso: R$ " + e.cash + " • afaste-se para sair</p>";
-  sound.tone(220, 0.12, 0.12);
 }
 function closeShop() {
   if (session?.errands) session.errands.shop = false;
@@ -692,7 +691,7 @@ function buy(i) {
   if (it.id === "drink") (s.stamina.reserve = 1), (s.stamina.exhausted = false);
   if (it.id === "gallon") e.gallon = 1;
   if (it.id === "salt") e.salt++;
-  sound.tone(660, 0.07, 0.12);
+  sound.effect("cash");
   note(it.name + " comprado. " + thanks(), 3);
   openShop();
   errandsHud();
@@ -713,7 +712,6 @@ function light() {
     return;
   }
   session.light = !session.light;
-  sound.tone(session.light ? 760 : 450, .055, .11, "triangle");
   lampLabel();
 }
 $("touch-light").onclick = light;
@@ -818,12 +816,12 @@ function chase(dt) {
     s.stalk = 0;
     relocate();
     s.grace = 1.2;
-    sound.tone(52, 0.6, 0.18);
+    sound.effect("rush");
   }
   // Com mais páginas é preciso iluminar o rosto por mais tempo.
   if (s.gaze >= (difficulty?.repel ?? repelTime(s))) {
     relocate();
-    sound.tone(74, 0.4, 0.24);
+    sound.effect("rush");
     note("A figura recuou.", 2);
   } else if (d < 0.75 && s.grace <= 0 && inSight && prey.id !== "me") {
     s.remote.get(prey.id).alive = false;
@@ -833,7 +831,7 @@ function chase(dt) {
     // Sal grosso: a figura recua uma vez.
     s.errands.salt--;
     relocate();
-    sound.tone(60, 0.5, 0.3);
+    sound.effect("salt");
     note("O sal se espalha no chão. A figura recua.", 3);
   } else if (d < 0.75 && s.grace <= 0 && inSight) {
     captured();
@@ -968,7 +966,7 @@ function hunterControl(dt) {
     if (Math.hypot(p.x - s.enemyX, p.z - s.enemyZ) < 0.95) {
       p.alive = false;
       net.send({ k: "caught", id });
-      sound.tone(60, 0.5, 0.25);
+      sound.effect("slam");
       const name = net.room?.players.find((x) => x.id === id)?.name || "Um jogador";
       note(name + " foi pego.", 3);
     }
@@ -1017,7 +1015,7 @@ function hunterJump() {
   relocate({ x: p.x, z: p.z });
   s.grace = 0.8;
   s.jump = 28 - s.pages.size;
-  sound.tone(52, 0.6, 0.18);
+  sound.effect("rush");
 }
 function setPower(on, next) {
   const s = session;
@@ -1027,10 +1025,10 @@ function setPower(on, next) {
   world.showExitReady(s.pages.size === 8 && (!HIGHWAY || s.errands.fueled));
   if (on) {
     if (next !== undefined) s.nextOutage = next;
-    sound.tone(320, 0.3, 0.16);
+    sound.effect("power");
     note("Energia restabelecida.", 3);
   } else {
-    sound.tone(46, 1.2, 0.3);
+    sound.effect("outage");
     note("A luz caiu. Encontre o quadro de energia e religue.", 5);
   }
 }
@@ -1093,7 +1091,7 @@ function interact() {
   if (near === "breaker") {
     // Três puxões na alavanca para religar.
     s.repair = Math.min(1, s.repair + 0.34);
-    sound.tone(140, 0.09, 0.2);
+    if (s.repair < 1) sound.effect("breaker");
     if (s.repair >= 1) {
       const next = s.time + 75 + Math.random() * 45 - s.pages.size * 4;
       setPower(true, next);
@@ -1112,7 +1110,7 @@ function interact() {
     const car = roadside.cars.find((c) => c.id === near);
     s.errands.searched.add(near);
     s.errands.cash += car.cash;
-    sound.tone(520, 0.08, 0.1);
+    sound.effect("cash");
     note("Carteira no porta-luvas • +R$ " + car.cash, 3);
     errandsHud();
     targeting();
@@ -1120,7 +1118,7 @@ function interact() {
   }
   if (String(near).startsWith("pump-")) {
     s.errands.fill = Math.min(1, s.errands.fill + 0.25);
-    sound.tone(180, 0.15, 0.12);
+    sound.effect("pump");
     if (s.errands.fill >= 1) {
       s.errands.gallon = 2;
       note("Galão cheio. Leve até a viatura.", 3);
@@ -1134,7 +1132,7 @@ function interact() {
       s.errands.fueled = true;
       world.showExitReady(s.pages.size === 8);
       s.errands.gallon = 0;
-      sound.tone(300, 0.3, 0.14);
+      sound.effect("water");
       note("Viatura abastecida.", 3);
       errandsHud();
     } else note("A viatura está sem gasolina. O posto fica na pista.", 3);
@@ -1157,7 +1155,7 @@ function interact() {
     world.batteries[i].visible = false;
     if (s.coop) net.send({ k: "bat", i });
     s.battery = Math.min(1, s.battery + 0.4);
-    sound.tone(880, 0.08, 0.12);
+    sound.effect("battery");
     note("Pilhas trocadas • lanterna " + Math.ceil(s.battery * 100) + "%", 3);
     lampLabel();
     targeting();
@@ -1177,7 +1175,7 @@ function collectPage(id, mine, who) {
   save(archiveKey, [...found]);
   archive();
   counter();
-  sound.tone(530, 0.18, 0.19);
+  sound.effect("paper");
   if (s.pages.size === 2 && s.nextOutage === Infinity) s.nextOutage = s.time + 8;
   if (!mine) note((who || "Alguém") + " recuperou uma página.", 3);
   if (s.haunt && pressure(s.pages.size).harmless) {
@@ -1271,7 +1269,7 @@ function update(dt) {
   );
   s.speed = grounded(physics, player) ? travel / dt : 0;
   updateStamina(s.stamina, s.speed, dt);
-  const effort = Math.max(0, 1 - s.stamina.reserve / READY_AT);
+  const effort = s.dead || s.hunter ? 0 : exertion(s.stamina.reserve);
   s.restPhase = (s.restPhase + dt * (1.48 + 0.68 * s.gait)) % (Math.PI * 2);
   s.breathClock =
     effort > 0 ? (s.breathClock + dt * breathRate(effort)) % BREATH_LOOP : 0;
@@ -1339,7 +1337,7 @@ function draw(alpha) {
     : interpolate(player.previousPosition.y, player.position.y) -
       player.height / 2 +
       1.58;
-  const effort = Math.max(0, 1 - s.stamina.reserve / READY_AT);
+  const effort = s.dead || s.hunter ? 0 : exertion(s.stamina.reserve);
   s.breathClock = sound.breathe(effort, s.breathClock);
   const lift = chestLift(s.restPhase, s.breathClock, effort);
   const x = s.hunter
@@ -1390,6 +1388,7 @@ function draw(alpha) {
     aspect: world.camera.aspect,
     light: s.light,
     battery: s.battery,
+    reset: s.time === 0,
     dt,
     reduced: reducedMotion.matches,
     physics: s.physics,
@@ -1399,6 +1398,7 @@ function draw(alpha) {
     world.avatar.root.visible = false;
     world.enemy.visible = false;
   }
+  if (!s.hunter) world.flash.value *= world.avatar.beamStrength;
   const focus = $("focus");
   const progress = s.dead || !s.hunt || !s.light ? 0 : Math.min(1, s.gaze / repelTime(s));
   if (focus.hidden !== !progress) focus.hidden = !progress;
