@@ -1,101 +1,80 @@
 import * as T from "three";
-
-// Times are measured from contact. The sound envelope follows the same cut.
+import { createSlender } from "./slender.js";
+import { createTapePass } from "./tape.js";
 
 const cutAt = 1.68;
-const endAt = 2.12;
+const endAt = 2.16;
+const stages = new WeakMap();
 
-// Sangue na lente: respingos que escorrem, vinheta vermelha e um rabisco.
-function gore(game, reduced) {
-  const c = document.createElement("canvas");
-  c.width = innerWidth; c.height = innerHeight;
-  c.style.cssText = "position:fixed;inset:0;z-index:9999;pointer-events:none";
-  document.body.append(c);
-  const g = c.getContext("2d"), W = c.width, H = c.height;
-  const drips = [];
-  function splat(x, y, size) {
-    g.fillStyle = "rgba(" + (90 + Math.random() * 50) + ",0,0,0.9)";
-    g.beginPath(); g.arc(x, y, size, 0, 7); g.fill();
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * 7, d = size * (1 + Math.random() * 2.6), r = Math.random() * size * 0.28 + 1;
-      g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r, 0, 7); g.fill();
+// Keep this shot independent of level fog, walls and other players. The rig
+// and render target are made once on first contact, then reused on retry.
+function captureStage(renderer) {
+  if (stages.has(renderer)) return stages.get(renderer);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x536361);
+  const camera = new T.PerspectiveCamera(50,1,.025,10);
+  const { enemy, pose } = createSlender();
+  const head = enemy.getObjectByName("head");
+  const rim = new T.DirectionalLight(0xa6e8ea,3.1);
+  rim.position.set(-2,2,-2);
+  const side = new T.DirectionalLight(0xbc735d,.72);
+  side.position.set(3,1,.3);
+  scene.add(enemy,rim,side,new T.AmbientLight(0xb6cbcc,.28));
+  const pass = createTapePass(renderer,()=>renderer.render(scene,camera));
+  const still = document.createElement("canvas");
+  still.className = "last-frame";
+  still.setAttribute("aria-hidden","true");
+
+  function shot(t, reduced, portrait=false) {
+    const frozen = reduced || portrait;
+    const clock = frozen ? .51 : t;
+    const tilt = T.MathUtils.smoothstep(clock,.18,.53);
+    const lunge = T.MathUtils.smoothstep(clock,.62,.79);
+    const creep = T.MathUtils.smoothstep(clock,.8,1.51);
+    pose(0,0,clock*1.75,1);
+    head.rotation.set(.035+.14*tilt-.28*lunge,.16-.25*tilt,-.04+.36*tilt-.5*lunge);
+    // The tilt starts at the base of the neck.
+    head.position.x = -.125*Math.sin(head.rotation.z);
+    head.position.z = .032+.114*Math.sin(head.rotation.x);
+    enemy.rotation.y = portrait ? -.09 : .09*(1-lunge);
+    camera.aspect = portrait ? 1 : renderer.domElement.width/renderer.domElement.height;
+    camera.fov = portrait ? 50 : 59-11*lunge-7*creep;
+    const dist = portrait ? 1.03 : reduced ? .95 : 1.9-.44*tilt-.88*lunge-.19*creep;
+    camera.position.set(0,portrait ? 2.22 : 1.72+.49*lunge,dist);
+    camera.lookAt(0,portrait ? 2.1 : 1.94+.26*lunge+.03*creep,0);
+    camera.rotateZ(frozen ? 0 : -.075+.14*lunge+.012*Math.sin(t*34));
+    camera.updateProjectionMatrix();
+    pass(clock,frozen,true);
+    if (portrait) {
+      // The final frame is square so the result can reflow on rotation.
+      still.width = still.height = Math.min(1200, Math.max(renderer.domElement.width,renderer.domElement.height));
+      still.getContext("2d").drawImage(renderer.domElement,0,0,still.width,still.height);
     }
-    for (let i = 0; i < 5; i++)
-      drips.push({ x: x + (Math.random() - 0.5) * size * 1.6, y: y + size * 0.5, w: 2 + Math.random() * size * 0.18, v: 40 + Math.random() * 120 });
   }
-  let last = performance.now(), splats = 0;
-  return {
-    update(t) {
-      const now = performance.now(), dt = (now - last) / 1000; last = now;
-      if (t > 0.55 && splats < (reduced ? 2 : 7) && Math.random() < 0.35) {
-        splats++;
-        splat(Math.random() * W, Math.random() * H * 0.7, 30 + Math.random() * 90);
-      }
-      g.fillStyle = "rgba(80,0,0,0.95)";
-      for (const d of drips) {
-        const ny = d.y + d.v * dt;
-        g.fillRect(d.x - d.w / 2, d.y, d.w, ny - d.y + 1);
-        d.y = ny; d.v *= 0.995; d.w *= 0.999;
-      }
-      const v = Math.min(1, t / 1.6);
-      game.style.boxShadow = "inset 0 0 " + (120 + 180 * v) + "px rgba(120,0,0," + (0.5 + 0.4 * v) + ")";
-    },
-    scrawl() {
-      g.globalCompositeOperation = "source-over";
-      g.fillStyle = "rgba(10,0,0,0.85)"; g.fillRect(0, 0, W, H);
-      g.font = "bold " + Math.round(H / 7) + "px serif"; g.textAlign = "center";
-      g.fillStyle = "#6e0000";
-      g.save(); g.translate(W / 2, H / 2); g.rotate(-0.06);
-      g.fillText("ELE TE VIU", 0, 0); g.restore();
-      for (let i = 0; i < 40; i++) g.fillRect(W / 2 - H / 2.4 + Math.random() * H / 1.2, H / 2 + 4, 2 + Math.random() * 4, Math.random() * H / 4);
-    },
-    remove() { c.remove(); game.style.boxShadow = ""; },
-  };
+  const stage = { shot, still };
+  stages.set(renderer,stage);
+  return stage;
 }
 
-export function playCapture(world, game, sound, interference, gameTime, done) {
-  const { camera, enemy } = world;
+export function playCapture(world, game, sound, done) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const head = enemy.getObjectByName("head").getWorldPosition(new T.Vector3());
-  const start = camera.position.clone();
-  const startRotation = camera.quaternion.clone();
-  const outward = start.clone().sub(head).setY(0);
-  const distance = outward.length();
-  if (distance < 0.01) camera.getWorldDirection(outward).setY(0).negate();
-  outward.normalize();
-  const end = head
-    .clone()
-    .addScaledVector(outward, Math.min(0.5, Math.max(0.3, distance)));
-  end.y -= 0.07;
-
-  const blood = gore(game, reduced);
+  const { shot, still } = captureStage(world.renderer);
+  // Prime the capture shaders before starting the synchronised audio clock.
+  shot(0,reduced);
   const began = performance.now();
   sound.capture(cutAt);
-
+  let raf;
   function frame(now) {
-    const t = Math.max(0, (now - began) / 1000);
-    if (t >= cutAt) {
-      game.classList.add("blackout");
-      if (!blood.done) { blood.done = true; blood.scrawl(); }
-      if (t >= endAt + 0.9) {
-        blood.remove();
-        done();
-        return;
-      }
-    } else {
-      const turn = reduced ? 1 : T.MathUtils.smoothstep(t, 0, 0.21);
-      const approach = reduced ? 0.92 : T.MathUtils.smoothstep(t, 0.12, 0.72);
-      camera.position.lerpVectors(start, end, approach);
-      camera.lookAt(head);
-      camera.quaternion.slerp(startRotation, 1 - turn);
-      if (!reduced) camera.rotateZ(0.022 * Math.sin(t * 39) * turn);
-      camera.fov = 68 - 18 * approach;
-      camera.updateProjectionMatrix();
-      world.pose(0, 0, gameTime + t, 1);
-      world.renderTape(t, reduced, true, interference);
-      blood.update(t);
+    const t = Math.max(0,(now-began)/1000);
+    if (t >= endAt) {
+      shot(.51,true,true);
+      done(still);
+      return;
     }
-    requestAnimationFrame(frame);
+    if (t >= cutAt) game.classList.add("blackout");
+    else shot(t,reduced);
+    raf = requestAnimationFrame(frame);
   }
-  frame(began);
+  raf = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(raf);
 }

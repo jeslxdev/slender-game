@@ -2,6 +2,7 @@ import { interactionPoints, chooseTarget, exitAction, focusTime } from "./intera
 import { controller } from "./gamepad.js";
 import { haunting, pressure } from "./haunting.js";
 import "./style.css";
+import "./signal-loss.css";
 import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
 import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
@@ -190,7 +191,15 @@ net.onMessage = (from, data) => remoteMessage(from, data);
 let peers = null;
 const peerList = () => (peers ||= createPeers(world.enemy.parent));
 trackVisit();
-function show(kind, title, html, actions) {
+function show(kind, title, html, actions, lastFrame = null) {
+  dialog.classList.toggle("signal-loss", Boolean(lastFrame));
+  dialog.querySelector(".last-shot")?.remove();
+  if (lastFrame) {
+    const crop = document.createElement("div");
+    crop.className = "last-shot";
+    crop.append(lastFrame);
+    dialog.prepend(crop);
+  }
   dialogKind = kind;
   $("dialog-title").textContent = title;
   $("dialog-body").innerHTML = html;
@@ -486,8 +495,11 @@ function menu() {
   archive();
   $("start").focus();
 }
-function finish(win, reason = "") {
+let stopCapture = null;
+function finish(win, reason = "", lastFrame = null) {
   if (mode === "ended") return;
+  stopCapture?.();
+  stopCapture = null;
   if (session.coop && net.active) {
     mode = "ended";
     trackEnd(win ? "escaped" : "captured", session.pages.size, session.time);
@@ -540,9 +552,12 @@ function finish(win, reason = "") {
   show(
     "result",
     win ? "Saída encontrada" : "Sinal perdido",
-    "<p>" +
+    lastFrame ?
+      '<div class="tape-id">' + MAP.title + ' &nbsp; / &nbsp; ' + stamp(session.time) + '</div>' +
+      '<div class="lost-pages">' + String(session.pages.size).padStart(2,"0") + ' / 08 PÁGINAS</div>'
+    : "<p>" +
       (win
-        ? "Você abriu a porta e saiu do Nível 0."
+        ? HIGHWAY ? "Você fugiu na viatura." : "Você abriu a saída e escapou. Gravação concluída em " + MAP.title + "."
         : "A figura alcançou você. A gravação termina aqui.") +
       '</p><div class="keyrow">Páginas recuperadas<kbd>' +
       session.pages.size +
@@ -550,9 +565,10 @@ function finish(win, reason = "") {
       stamp(session.time) +
       "</kbd></div>",
     [
-      ["Nova exploração", start],
+      [lastFrame ? "Tentar novamente" : "Nova exploração", start],
       ["Voltar ao terminal", menu],
     ],
+    lastFrame,
   );
 }
 $("pause").onclick = pause;
@@ -849,35 +865,32 @@ function chase(dt) {
   e.visible = true;
 }
 function captured() {
-  const s = session,
-    e = world.enemy;
-  {
-    mode = "captured";
-    cancelAnimationFrame(raf);
-    clearInput();
-    unlock();
-    game.inert = true;
-    game.classList.add("captured");
-    e.visible = true;
-    e.position.set(s.enemyX, 0, s.enemyZ);
-    e.lookAt(s.x, 0, s.z);
-    world.avatar.root.visible = false;
-    playCapture(world, game, sound, s.interference, s.time, () => {
-      if (!s.coop || !net.active) return finish(false);
-      // Em grupo, quem é pego fica assistindo até o fim da partida.
-      s.dead = true;
-      s.light = false;
-      game.classList.remove("captured", "blackout");
-      game.inert = false;
-      world.camera.fov = 68;
-      world.camera.updateProjectionMatrix();
-      mode = "playing";
-      net.send({ k: "p", x: s.x, z: s.z, yaw: s.yaw, light: false, alive: false });
-      note("Você foi pego. Fique olhando enquanto o grupo tenta escapar.", 6);
-      lock();
-      run();
-    });
-  }
+  if (mode === "captured" || mode === "ended") return;
+  const s = session;
+  mode = "captured";
+  cancelAnimationFrame(raf);
+  clearInput();
+  unlock();
+  game.inert = true;
+  game.classList.add("captured");
+  world.avatar.root.visible = false;
+  stopCapture = playCapture(world, game, sound, (still) => {
+    stopCapture = null;
+    if (!s.coop || !net.active) return finish(false, "", still);
+    // Em grupo, quem é pego fica assistindo até o fim da partida.
+    s.dead = true;
+    s.light = false;
+    game.classList.remove("captured", "blackout");
+    game.inert = false;
+    world.camera.fov = 68;
+    world.camera.updateProjectionMatrix();
+    mode = "playing";
+    net.send({ k: "p", x: s.x, z: s.z, yaw: s.yaw, light: false, alive: false });
+    note("Você foi pego. Fique olhando enquanto o grupo tenta escapar.", 6);
+    lock();
+    sound.level(true);
+    run();
+  });
 }
 // Quem não é anfitrião só acompanha a posição do Slender recebida pela rede.
 function follow() {

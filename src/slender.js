@@ -241,11 +241,19 @@ export function createSlender() {
     const x = vertices.getX(i),
       y = vertices.getY(i),
       z = vertices.getZ(i);
-    const jaw = 1 - 0.35 * Math.max(0, -y);
+    const jaw = 1 - 0.43 * Math.max(0, -y);
     const bridge =
       Math.exp(-x * x * 34 - (y + 0.08) ** 2 * 10) * Math.max(0, z);
     vertices.setXYZ(i, x * jaw, y, z * jaw + bridge * 0.085);
-    const shade = Math.max(0.095, 0.35 + 0.47 * z + 0.23 * y - 0.35 * x);
+    // Shallow hollows beneath a taut, featureless surface. Vertex colours
+    // retain the hard edges of the original low-resolution tape.
+    const hollow = Math.exp(-((Math.abs(x)-.42)**2*12 + (y-.035)**2*35)) * Math.max(0,z);
+    const crease = Math.exp(-((Math.abs(x)-.46+.23*y)**2*95 + (y+.44)**2*13));
+    const grain = .026*Math.sin(93*x+3*Math.sin(17*y))*Math.cos(62*y+11*z);
+    vertices.setZ(i,vertices.getZ(i)-.066*hollow-.017*crease);
+    const fold = Math.sin(47*x + 9*y + 4*Math.sin(7*y+2*x));
+    const pleat = (1-fold*fold)*Math.max(0,-y)*.12;
+    const shade = Math.max(.025,.21+.42*z+.39*y-.46*x-.32*hollow-.18*crease+grain-pleat);
     skin.push(shade * 0.86, shade * 0.81, shade * 0.69);
   }
   skull.setAttribute("color", new T.Float32BufferAttribute(skin, 3));
@@ -257,7 +265,7 @@ export function createSlender() {
   head.position.y = 2.23;
   head.scale.set(0.14, 0.22, 0.14);
   g.add(head);
-  limb([0, 1.98, 0], [0, 2.11, 0], 0.075, 0.078, face);
+  limb([0, 1.98, 0], [0, 2.11, 0], .067, .063, new T.MeshBasicMaterial({ color: 0x454843 }));
   function pose(phase, weight, time = 0, proximity = 0) {
     for (const { hip, knee, shoulder, side } of limbs) {
       const swing = Math.sin(phase) * side;

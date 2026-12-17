@@ -59,7 +59,28 @@ export function createTapePass(renderer, renderWorld) {
         float dropout=contact*step(.78,noise(vec2(floor(cell.x/23.),frame+cell.y)));
         vec3 tape=gl_FragColor.rgb*scan+(grain-.5)*mix(.082,.16,damage)
                   +roll*.026+dropout*.15;
-        float breakup=mix(.56*proximity,1.,captured*smoothstep(.80,1.16,elapsed));
+        if (captured > .5) {
+          // Damaged oxide, tracking slip and a cool silver image with red bleed.
+          float surge = smoothstep(.59,.72,elapsed)*(1.-smoothstep(.76,1.02,elapsed))*(1.-reduced);
+          float lines = noise(vec2(floor(uv.y*67.),frame));
+          float seam = step(.95,lines)*(1.-reduced);
+          float split = .004 + .014*surge + .047*seam;
+          float ghost = dot(weights,texture2D(recording,uv+vec2(split/aspect,0.)).rgb);
+          float density = dot(tape,weights);
+          vec3 silver = mix(vec3(.003,.008,.011),vec3(.43,.56,.56),smoothstep(.035,.51,density));
+          silver = mix(silver,vec3(.95,.94,.82),smoothstep(.54,.93,density));
+          silver.r += (sqrt(ghost)-density)*.52 + seam*.065;
+          vec2 gate = (uvTape-.5)*vec2(min(aspect,1.36),1.);
+          float vignette = 1.-.92*smoothstep(.19,.69,length(gate));
+          float scratch = step(.997,noise(vec2(cell.x,floor(frame/6.))))*step(.38,noise(floor(cell/9.)));
+          tape = silver*vignette + (grain-.5)*.092 + scratch*.12;
+          tape *= .93 + .07*cos(cell.y*3.14159);
+          float tear = smoothstep(1.37,1.62,elapsed)*(1.-reduced);
+          tape = mix(tape,vec3(.04+grain*.35)*scan,tear);
+          gl_FragColor=vec4(tape,1.);
+          return;
+        }
+        float breakup=.56*proximity;
         gl_FragColor=vec4(mix(tape,vec3(.08+grain*.60)*scan,breakup),1.);
       }`,
   });

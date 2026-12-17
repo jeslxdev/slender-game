@@ -263,7 +263,20 @@ export function soundSystem() {
       stopBreath();
       if (!ctx || !enabled) return;
       const start = ctx.currentTime;
-      tone(91, 0.65, 0.24, "sawtooth");
+      // A low impact, a short silence, then a pair of detuned descending tones.
+      tone(67, .46, .24, "triangle");
+      for (const hz of [186,193]) {
+        const o = ctx.createOscillator(), envelope = ctx.createGain();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(hz,start+.62);
+        o.frequency.exponentialRampToValueAtTime(hz*.24,start+duration);
+        envelope.gain.setValueAtTime(0,start+.62);
+        envelope.gain.linearRampToValueAtTime(.067,start+.71);
+        envelope.gain.exponentialRampToValueAtTime(.001,start+duration);
+        o.connect(envelope).connect(master);
+        o.start(start+.62);
+        o.stop(start+duration);
+      }
       const { filter, gain, source } = startHiss();
       filter.frequency.setValueAtTime(filter.frequency.value, start);
       filter.frequency.exponentialRampToValueAtTime(
@@ -271,7 +284,9 @@ export function soundSystem() {
         start + duration * 0.75,
       );
       gain.gain.setValueAtTime(Math.max(0.015, gain.gain.value), start);
-      gain.gain.linearRampToValueAtTime(0.32, start + duration * 0.75);
+      gain.gain.linearRampToValueAtTime(.01,start+.48);
+      gain.gain.linearRampToValueAtTime(.27,start+.73);
+      gain.gain.linearRampToValueAtTime(.32,start+duration*.75);
       gain.gain.setValueAtTime(0.32, start + duration - 0.025);
       gain.gain.linearRampToValueAtTime(0, start + duration);
       source.stop(start + duration);

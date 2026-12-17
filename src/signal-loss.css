@@ -1,0 +1,131 @@
+/* An interrupted tape remains in the native dialog, including keyboard focus. */
+dialog.signal-loss {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: #040607;
+  color: #dfddd3;
+  isolation: isolate;
+}
+.signal-loss::backdrop { background: #030405; }
+.signal-loss .last-shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.signal-loss .last-frame {
+  position: absolute;
+  right: -4vw;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max(68vw, 100dvh);
+  height: auto;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent,#000 29%,#000 83%,transparent);
+}
+.signal-loss::before, .signal-loss::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.signal-loss::before {
+  z-index: 1;
+  background: linear-gradient(90deg,#040607 4%,#040607cc 28%,transparent 59%),
+    linear-gradient(0deg,#010202 0%,transparent 28%,transparent 78%,#010202ad);
+}
+.signal-loss::after {
+  z-index: 3;
+  background: repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 4px),
+    linear-gradient(0deg,transparent 7%, #afa59f17 7.1%, transparent 7.4%);
+}
+.signal-loss .dialog-box {
+  position: relative;
+  z-index: 2;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 6vh 8vw;
+}
+.signal-loss .case-label { display: none; }
+.signal-loss .dialog-box::before {
+  content: "■  FIM DA FITA";
+  color: #f66e61;
+  letter-spacing: .23em;
+  font: 500 12px var(--mono);
+}
+.signal-loss #dialog-title {
+  color: #e1dfd4;
+  font: 800 clamp(62px,min(11.3vw,16vh),176px)/.83 var(--display);
+  max-width: 3.35em;
+  margin: .2em 0 .24em -.025em;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+  text-shadow: 3px 1px 0 #831b1b,-2px 0 #295353;
+  mask-image: repeating-linear-gradient(178deg,#000 0 8px,#000b 9px,#000 10px 21px,#0005 22px);
+}
+.signal-loss #dialog-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  font: 500 clamp(10px,1vw,13px) var(--mono);
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.signal-loss .lost-pages { color: #abaeaa; }
+.signal-loss #dialog-actions {
+  margin-top: clamp(22px,6vh,64px);
+  width: min(78vw,284px);
+  gap: 6px;
+}
+.signal-loss #dialog-actions button {
+  padding: 14px 18px;
+  min-height: 45px;
+  font: 500 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .095em;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  justify-content: flex-start;
+}
+.signal-loss .primary {
+  background: #962520;
+  color: #fff5e7;
+  box-shadow: inset 3px 0 #f37060;
+}
+.signal-loss .primary::before { content: "▶"; }
+.signal-loss .secondary { color: #b1b3ac; }
+.signal-loss .secondary:hover { background: #ededde12; }
+.signal-loss button:focus-visible { outline: 1px solid #efded3; outline-offset: 3px; }
+
+@media (max-aspect-ratio: 1/1) {
+  .signal-loss .last-frame {
+    width: max(100vw,72dvh);
+    top: 0;
+    right: 50%;
+    transform: translateX(50%);
+    mask-image: linear-gradient(0deg,transparent,#000 42%);
+  }
+  .signal-loss::before { background: linear-gradient(0deg,#040607 28%,transparent 67%); }
+  .signal-loss .dialog-box { justify-content: flex-end; padding: 5vh 8vw; }
+  .signal-loss #dialog-title { font-size: min(16vw,10dvh); }
+  .signal-loss #dialog-actions { margin-top: 3vh; width: min(100%,350px); }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .signal-loss .dialog-box { padding: 4vh 7vw; }
+  .signal-loss #dialog-title { font-size: 14dvh; }
+  .signal-loss #dialog-actions { margin-top: 4vh; grid-template-columns: auto auto; width: auto; }
+  .signal-loss #dialog-actions button { padding: 10px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signal-loss[open] .last-frame { animation: tape-drift 13s ease-out both; }
+  @keyframes tape-drift { from { scale: 1; } to { scale: 1.05; } }
+}
