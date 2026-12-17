@@ -133,7 +133,7 @@ export function createPlayer() {
   segment(hanging, vector(0, 0, 0), vector(-0.062, -0.29, 0.07));
   const lower = link(left, jacket, 0.056, 0.045);
   segment(lower, vector(-0.062, -0.29, 0.07), vector(-0.045, -0.53, 0));
-  oval(left, skin, -0.043, -0.59, -0.01, 0.044, 0.083, 0.035);
+  // Both arms use the same relaxed hand, mirrored at the left wrist.
   batch(left);
 
   // Battery torch points down local -Z. Fingers curl beneath the grip.
@@ -149,25 +149,26 @@ export function createPlayer() {
     m.rotation.x = Math.PI / 2;
     return m;
   }
-  barrel(0.066, -0.1, 0.032, 0.035, metal);
+  // Narrow handle, flared reflector. All diameters are independent of the hand pose.
+  barrel(.066, -.1, .0256, .028, metal);
   // Recessed switch, retaining ring and knurled rear cap.
-  barrel(.069, .054, .036, .036, rubber);
-  barrel(.071, .068, .032, .034, metal);
-  barrel(.072, .071, .026, .028, brass);
-  barrel(.074, .072, .022, .024, rubber);
-  barrel(.075, .074, .015, .017, seam);
+  barrel(.069, .054, .029, .029, rubber);
+  barrel(.071, .068, .026, .027, metal);
+  barrel(.072, .071, .021, .0225, brass);
+  barrel(.074, .072, .0175, .019, rubber);
+  barrel(.075, .074, .012, .0135, seam);
   for (let j = 0; j < 16; j++) {
     const a = Math.PI * j / 8;
     const rib = part(grip, new T.BoxGeometry(.004, .004, .014), rubber,
-      Math.sin(a)*.036, Math.cos(a)*.036, .061);
+      Math.sin(a)*.029, Math.cos(a)*.029, .061);
     rib.rotation.z = -a;
   }
   const power = new T.MeshBasicMaterial();
   const diode = part(grip, new T.BoxGeometry(.013,.004,.001), power, 0, .004, .0757);
   diode.name = "charge";
   for (let j = 0; j < 7; j++)
-    barrel(0.048 - j * 0.02, 0.043 - j * 0.02, 0.036, 0.036, rubber);
-  barrel(-0.1, -0.164, 0.036, 0.061, metal);
+    barrel(0.048 - j * 0.02, 0.043 - j * 0.02, .029, .029, rubber);
+  barrel(-0.1, -0.164, .029, 0.061, metal);
   barrel(-.102, -.112, .04, .044, brass);
   for (let i = 0; i < 3; i++) {
     const z = -.118 - i * .011, radius = .047 + i * .0045;
@@ -177,7 +178,7 @@ export function createPlayer() {
   barrel(-0.164, -0.184, 0.063, 0.063, rubber);
   barrel(-0.183, -0.185, 0.055, 0.055, glass);
   lens.position.z = -0.19;
-  part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, 0.034, -0.067);
+  part(grip, new T.BoxGeometry(0.017, 0.009, 0.027), rubber, 0, .028, -0.067);
   // Seções elípticas em milímetros, perpendiculares à curva de cada dedo.
   function sculpt(rows, reference, parent = grip) {
     const points = rows.map(([x, y, z]) => vector(x, y, z).multiplyScalar(0.001));
@@ -204,27 +205,35 @@ export function createPlayer() {
     geometry.computeVertexNormals();
     part(parent, geometry, skin);
   }
+  // The heel of the palm widens into the thumb pad and narrows at the cuff.
   sculpt([
-    [46, 0, -39, 0], [46, 0, -30, 12, 22], [47, 0, -12, 15, 30],
-    [48, -1, 22, 17, 34], [48, -4, 51, 19, 34], [43, -10, 76, 24, 31],
-    [41, -17, 102, 29, 29], [41, -20, 114, 0],
+    [36,-6,-45,0], [36,-6,-38,11,19], [39,-6,-20,14,28],
+    [40,-7,5,16,33], [40,-10,28,18,33], [41,-12,45,20,31],
+    [45,-18,65,24,31], [47,-20,78,25,30], [48,-21,89,26,28],
+    [50,-23,105,28,28], [52,-24,115,0],
   ], up);
-  for (const [z, width, arc] of [[-27, 11, 3.14], [-5, 11.5, 3.26], [17, 10.5, 3.09], [37, 9, 2.92]]) {
-    const rows = [[48, -4, z, 0]];
-    for (const [t, scale] of [[0.09, 1.1], [0.28, 1], [0.43, 1.04], [0.58, 0.9],
-      [0.71, 0.94], [0.86, 0.82], [0.95, 0.72], [0.985, 0.45], [1, 0]]) {
-      const a = -arc * t, r = width * scale, radius = 35 + Math.max(6, r);
-      rows.push([radius * Math.cos(a), radius * Math.sin(a), z - t * 4, r]);
-    }
-    sculpt(rows, vector(0, 0, 1));
+  const nail = new T.MeshLambertMaterial({color:0xc69278});
+  const along = vector(0,0,1);
+  // Offset each knuckle along the handle. The little finger closes lower.
+  for (const [z,r,tipY] of [[-31,10,18],[-10,10.4,21],[10,9.8,15],[28,8.6,6]]) {
+    const tipX = tipY >= 18 ? -33 : -36;
+    sculpt([
+      [41,0,z,0], [36,-16,z,r*1.22], [26,-29,z-1,r*1.12],
+      [11,-37,z-2,r], [-6,-38,z-3,r*1.02], [-21,-32,z-4,r*.94],
+      [-32,-21,z-5,r], [-37,-10,z-6,r*.88],
+      [-37,tipY*.32,z-7,r*.86], [tipX,tipY-2,z-8,r*.77],
+      [tipX+1,tipY+2,z-8,r*.61], [tipX+3,tipY+6,z-8,0],
+    ],along);
+    const plate = oval(grip,nail,(tipX-r*.76)/1000,(tipY-3)/1000,(z-8)/1000,.0014,.0058,.005);
+    plate.rotation.z = -.32;
   }
   sculpt([
-    [46, 5, 67, 0], [44, 14, 48, 19], [36, 28, 28, 17],
-    [23, 40, 10, 14], [13, 45, -5, 12], [7, 46, -20, 12],
-    [4, 46, -33, 10], [3, 46, -38, 7], [3, 46, -41, 0],
-  ], up);
-  const nail = oval(grip, cloth(0xd6a88d), 0.005, 0.0557, -0.028, 0.007, 0.0015, 0.008);
-  nail.rotation.set(-0.16, 0.2, -0.08);
+    [40,-4,64,0], [39,6,49,17,16], [34,17,31,17,17],
+    [25,29,16,14,15], [12,38,3,12,13], [3,40,-8,11,11],
+    [-6,39,-17,10,10], [-11,37,-23,8,8], [-15,34,-27,0],
+  ],up);
+  const thumbNail = oval(grip,nail,-.006,.048,-.017,.0068,.0016,.008);
+  thumbNail.rotation.set(-.18,.73,.11);
   batch(grip);
   grip.name = "held-torch";
 
@@ -244,10 +253,16 @@ export function createPlayer() {
   sculpt([[-6,-16,-20,0],[-10,-28,-30,16],[-15,-47,-45,13],
     [-23,-66,-52,11],[-29,-83,-50,9],[-31,-89,-49,0]],across,hand);
   batch(hand);
+  const leftHand = hand.clone();
+  leftHand.name = "left-hand";
+  leftHand.scale.x = -1;
+  leftHand.position.set(-.045, -.523, 0);
+  leftHand.rotation.x = -.14;
+  left.add(leftHand);
 
   const upper = link(root, jacket, 0.083, 0.063),
-    fore = link(root, jacket, 0.068, 0.042),
-    cuff = link(root, seam, 0.046, 0.042);
+    fore = link(root, jacket, .062, .037),
+    cuff = link(root, seam, .041, .037);
   const shoulder = vector(0.17, 1.37, 0.082),
     elbow = vector(0, 0, 0),
     wrist = vector(0, 0, 0);
@@ -320,7 +335,7 @@ export function createPlayer() {
       1.58 + drop * Math.cos(pitch) + reach * Math.sin(pitch),
       drop * Math.sin(pitch) -
         reach * Math.cos(pitch) -
-        0.3 * lookingDown * lookingDown,
+        0.248 * lookingDown * lookingDown,
     );
     grip.rotation.set(
       pitch +
@@ -328,7 +343,7 @@ export function createPlayer() {
         breath * 0.8 +
         0.024 * Math.cos(2 * phase) * sway,
       0.105,
-      -0.32 + 0.02 * Math.sin(phase) * sway,
+      -.15 - .05 * lookingDown + .02 * Math.sin(phase) * sway,
       "YXZ",
     );
     pocket.set(.15,1.077+bounce+lift,chest.position.z-.123);
@@ -350,7 +365,7 @@ export function createPlayer() {
       grip.position.z -= tip.z * (1 - clearance);
     }
     wrist
-      .set(0.041, -0.017, 0.102)
+      .set(.05, -.023, .099)
       .applyQuaternion(grip.quaternion)
       .add(grip.position);
     if (hand.visible) {
@@ -365,7 +380,7 @@ export function createPlayer() {
     const length = armAxis.length();
     armAxis.normalize();
     pole
-      .set(.35, -1, .18+.92*lower)
+      .set(.42, -1, .18+.92*lower+.42*lookingDown)
       .addScaledVector(armAxis, -pole.dot(armAxis))
       .normalize();
     elbow

@@ -39,7 +39,7 @@ export function handwriting(g, text, x, y, size, color, random, tilt = 0, wall =
   const letters = Array.from(text.toUpperCase().normalize("NFC").replace(/[—–]/g, "-"));
   const advance = ch => ch === " " || ch === "I" ? 3.9 : 7.25;
   const width = letters.reduce((total, ch) => total + advance(ch), 0);
-  const available = wall ? 226 : g.canvas.width - x - 13;
+  const available = wall ? 226 : 256 - x - 13;
   const horizontal = Math.min(size / 10, available / width);
   g.save();
   g.translate(x, y);
@@ -54,11 +54,18 @@ export function handwriting(g, text, x, y, size, color, random, tilt = 0, wall =
     g.save();
     g.translate(0, -9 + (random() - .5) * 1.2);
     g.transform(1, random() * .14 - .07, -.16 + random() * .18, .94 + random() * .13, 0, 0);
-    const weight = wall ? 1.06 : .84;
+    const weight = wall ? 1.06 : .39;
     for (const stroke of paths[letter]?.split(" ") ?? []) {
       const points = stroke.match(/../g).map(([a, b]) =>
         [Number(a) + (random() - .5) * .42, Number(b) + (random() - .5) * .55]);
       scratch(g, points, weight, random);
+      if (!wall) {
+        // Keep the pencil marks close to the first pass even on large letters.
+        for (let k = 0; k < 3; k++) {
+          const rough = points.map(([x,y]) => [x + (random()-.5)*.91, y + (random()-.5)*1.3]);
+          scratch(g, rough, .13, random);
+        }
+      }
       if (wall && random() < .45) {
         const [u, v] = points.reduce((a, b) => a[1] > b[1] ? a : b);
         const length = 1 + random() ** 2 * 6;

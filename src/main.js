@@ -7,6 +7,7 @@ import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
 import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
 import { createPeers } from "./peers.js";
+import { footSurface } from "./foley.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
@@ -1202,10 +1203,7 @@ function collectPage(id, mine, who) {
 }
 $("interact").onclick = interact;
 function surfaceAt(x, z) {
-  if (!HIGHWAY) return MAP.theme.kind;
-  if (insideMarket(x, z)) return "vinyl";
-  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
-  return (tz >= 3 && tz <= 6) || (tx >= 7 && tx <= 19 && tz >= 7 && tz <= 11) ? "market" : "forest";
+  return footSurface(MAP.theme.kind, Math.floor(x / TILE), Math.floor(z / TILE));
 }
 function update(dt) {
   const s = session;
@@ -1257,7 +1255,8 @@ function update(dt) {
   if (HIGHWAY) {
     const ring = s.physics.slideDoors(dt, s.coop ? [...s.remote.values()] : undefined);
     world.syncDoors(s.physics.doors);
-    sound.market(insideMarket(s.x, s.z), ring);
+    const listener = s.hunter ? enemy.position : player.position;
+    sound.market(insideMarket(listener.x, listener.z), ring);
   }
   physics.step(dt);
   netTick(dt);
@@ -1286,7 +1285,11 @@ function update(dt) {
     (Math.min(1.35, s.speed / WALK) - s.gait) * (1 - Math.exp(-12 * dt));
   if (Math.floor(oldPhase / Math.PI) !== Math.floor(s.phase / Math.PI)) {
     const left = Math.floor(s.phase / Math.PI) % 2 === 0;
-    if (!s.dead) sound.step(surfaceAt(s.x, s.z), .88 + .55 * intensity, left ? -.12 : .12);
+    if (!s.dead && !s.hunter) {
+      const side = left ? -.1 : .1;
+      const floor = surfaceAt(s.x + side * Math.cos(s.yaw), s.z - side * Math.sin(s.yaw));
+      sound.step(floor, .82 + .46 * intensity, side);
+    }
   }
 
   s.enemyX = enemy.position.x;
@@ -1296,7 +1299,10 @@ function update(dt) {
   const stride = Math.hypot(ex, ez);
   const lastStep = Math.floor(s.enemyPhase / Math.PI);
   s.enemyPhase += (stride * Math.PI) / 1.12;
-  if (s.hunt && !s.dead && Math.floor(s.enemyPhase / Math.PI) !== lastStep) {
+  const footfall = Math.floor(s.enemyPhase / Math.PI) !== lastStep;
+  if (footfall && s.hunter && !s.dead) {
+    sound.step(surfaceAt(s.enemyX, s.enemyZ), .65, 0, true);
+  } else if (footfall && s.hunt && !s.dead) {
     const dx = s.enemyX - s.x, dz = s.enemyZ - s.z;
     const distance = Math.hypot(dx, dz);
     if (distance < 16) {
@@ -1429,6 +1435,7 @@ function draw(alpha) {
   const echo = s.haunt?.(s, world, sound) ?? 0;
   const glimpse = s.haunt && !s.hunt && world.enemy.visible;
   const noise = Math.max(s.interference, glimpse ? 0.19 : 0, echo * 0.1);
+  sound.ambience(MAP.theme.kind, s.time, s.power, s.pages.size, noise);
   sound.interference(noise);
   world.renderTape(s.time, reducedMotion.matches, false, noise, echo);
 }

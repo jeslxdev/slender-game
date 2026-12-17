@@ -80,6 +80,10 @@ export function createTapePass(renderer, renderWorld) {
           gl_FragColor=vec4(tape,1.);
           return;
         }
+        // Keep the centre readable. The edges close in as the signal breaks up.
+        vec2 edge = (uvTape - .5) * vec2(1.06, 1.);
+        float falloff = smoothstep(.19, .68, length(edge));
+        tape *= 1. - falloff * (.33 + .32 * proximity);
         float breakup=.56*proximity;
         gl_FragColor=vec4(mix(tape,vec3(.08+grain*.60)*scan,breakup),1.);
       }`,

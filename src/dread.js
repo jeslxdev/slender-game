@@ -5,223 +5,6 @@ import tracesUrl from "./assets/hand-traces.png";
 import * as T from "three";
 import { handwriting } from "./lettering.js";
 
-function scrawl(g, x, y, w, random, color) {
-  // Linha de texto ilegível: rabiscos que parecem escrita apressada.
-  g.strokeStyle = color;
-  g.lineWidth = 1.3;
-  g.beginPath();
-  g.moveTo(x, y);
-  let cx = x;
-  while (cx < x + w) {
-    const step = 3 + random() * 5;
-    g.quadraticCurveTo(cx + step / 2, y - 3 - random() * 6, cx + step, y + (random() - 0.5) * 2);
-    cx += step;
-    if (random() < 0.08) {
-      cx += 6;
-      g.moveTo(cx, y);
-    }
-  }
-  g.stroke();
-}
-
-function figure(g, x, y, h, color) {
-  // A figura alta: terno, braços compridos, sem rosto.
-  g.fillStyle = color;
-  g.strokeStyle = color;
-  g.beginPath();
-  g.ellipse(x, y - h * 0.9, h * 0.05, h * 0.075, 0, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.moveTo(x - h * 0.06, y - h * 0.8);
-  g.lineTo(x + h * 0.06, y - h * 0.8);
-  g.lineTo(x + h * 0.045, y - h * 0.38);
-  g.lineTo(x - h * 0.045, y - h * 0.38);
-  g.closePath();
-  g.fill();
-  g.lineWidth = Math.max(1.5, h * 0.018);
-  g.beginPath();
-  g.moveTo(x - h * 0.03, y - h * 0.38);
-  g.lineTo(x - h * 0.04, y);
-  g.moveTo(x + h * 0.03, y - h * 0.38);
-  g.lineTo(x + h * 0.04, y);
-  g.moveTo(x - h * 0.06, y - h * 0.78);
-  g.quadraticCurveTo(x - h * 0.2, y - h * 0.5, x - h * 0.13, y - h * 0.18);
-  g.moveTo(x + h * 0.06, y - h * 0.78);
-  g.quadraticCurveTo(x + h * 0.22, y - h * 0.52, x + h * 0.15, y - h * 0.2);
-  g.stroke();
-}
-
-function trees(g, w, h, random, color) {
-  g.strokeStyle = color;
-  for (let i = 0; i < 9; i++) {
-    const x = 10 + random() * (w - 20);
-    g.lineWidth = 2 + random() * 3;
-    g.beginPath();
-    g.moveTo(x, h);
-    g.lineTo(x + (random() - 0.5) * 8, h * 0.25);
-    g.stroke();
-    g.lineWidth = 1;
-    for (let j = 0; j < 4; j++) {
-      const y = h * (0.35 + random() * 0.4);
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + (random() < 0.5 ? -1 : 1) * (8 + random() * 14), y - 6 - random() * 10);
-      g.stroke();
-    }
-  }
-}
-
-const drawings = [
-  // Cada página tem um desenho diferente.
-  (g, w, h, r, ink) => {
-    trees(g, w, h * 0.55 + 90, r, ink);
-    figure(g, w * 0.55, 90 + h * 0.5, 120, ink);
-  },
-  (g, w, h, r, ink) => {
-    for (let i = 0; i < 6; i++) handwriting(g, "NÃO OLHE", 18 + r() * 10, 100 + i * 22, 19, ink, r, (r() - 0.5) * 0.15);
-  },
-  (g, w, h, r, ink) => {
-    g.strokeStyle = ink;
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(w / 2, 150, 44, 0, Math.PI * 2);
-    g.moveTo(w / 2 - 31, 119);
-    g.lineTo(w / 2 + 31, 181);
-    g.moveTo(w / 2 + 31, 119);
-    g.lineTo(w / 2 - 31, 181);
-    g.stroke();
-    figure(g, w / 2, 190, 90, ink);
-  },
-  (g, w, h, r, ink) => {
-    handwriting(g, "ELE ME VÊ", 26, 115, 28, ink, r, -0.06);
-    g.strokeStyle = ink;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.ellipse(w / 2, 170, 48, 24, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.beginPath();
-    g.arc(w / 2, 170, 13, 0, Math.PI * 2);
-    g.fillStyle = ink;
-    g.fill();
-  },
-  (g, w, h, r, ink) => {
-    // Um corredor em perspectiva com a figura no fundo.
-    g.strokeStyle = ink;
-    g.lineWidth = 1.6;
-    const cx = w / 2,
-      cy = 150;
-    for (const [x, y] of [[20, 90], [w - 20, 90], [20, 230], [w - 20, 230]]) {
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(cx + (x - cx) * 0.2, cy + (y - cy) * 0.2);
-      g.stroke();
-    }
-    g.strokeRect(cx - 32, cy - 28, 64, 56);
-    figure(g, cx, cy + 24, 44, ink);
-  },
-  (g, w, h, r, ink) => {
-    for (let i = 0; i < 40; i++) {
-      g.strokeStyle = ink;
-      g.lineWidth = 1 + r() * 2;
-      g.beginPath();
-      const x = 20 + r() * (w - 40),
-        y = 95 + r() * 130;
-      g.moveTo(x, y);
-      g.lineTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 60);
-      g.stroke();
-    }
-    handwriting(g, "SOCORRO", 40, 180, 30, "#5a1d17", r, 0.1);
-  },
-  (g, w, h, r, ink) => {
-    trees(g, w, 240, r, ink);
-    for (let i = 0; i < 3; i++) figure(g, 40 + i * 55, 230, 70 + i * 22, ink);
-  },
-  (g, w, h, r, ink) => {
-    // Uma porta e uma seta: a saída.
-    g.strokeStyle = ink;
-    g.lineWidth = 3;
-    g.strokeRect(w / 2 - 30, 100, 60, 110);
-    g.beginPath();
-    g.arc(w / 2 + 18, 158, 3, 0, Math.PI * 2);
-    g.stroke();
-    handwriting(g, "SAIA", w / 2 - 34, 238, 26, ink, r, 0);
-  },
-];
-
-export function pageTexture(i, title, canvasTexture, random) {
-  return canvasTexture(
-    256,
-    340,
-    (g, w, h) => {
-      // Papel amarelado com fibras, manchas e cantos rasgados.
-      g.fillStyle = "#d9cfae";
-      g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 2500; k++) {
-        g.fillStyle = random() < 0.5 ? "rgba(120,100,60,.06)" : "rgba(255,250,230,.07)";
-        g.fillRect(random() * w, random() * h, 1 + random() * 3, 1);
-      }
-      for (let k = 0; k < 7; k++) {
-        const x = random() * w,
-          y = random() * h,
-          rad = 14 + random() * 46;
-        const s = g.createRadialGradient(x, y, rad * 0.4, x, y, rad);
-        s.addColorStop(0, "rgba(140,105,55,.10)");
-        s.addColorStop(0.85, "rgba(120,85,40,.22)");
-        s.addColorStop(1, "transparent");
-        g.fillStyle = s;
-        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      }
-      const edge = g.createRadialGradient(w / 2, h / 2, w * 0.35, w / 2, h / 2, w * 0.85);
-      edge.addColorStop(0, "transparent");
-      edge.addColorStop(1, "rgba(80,55,25,.45)");
-      g.fillStyle = edge;
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = "rgba(90,110,150,.25)";
-      g.lineWidth = 1;
-      for (let y = 70; y < h - 20; y += 18) {
-        g.beginPath();
-        g.moveTo(14, y);
-        g.lineTo(w - 10, y);
-        g.stroke();
-      }
-      g.strokeStyle = "rgba(170,60,60,.35)";
-      g.beginPath();
-      g.moveTo(34, 0);
-      g.lineTo(34, h);
-      g.stroke();
-      const ink = "#26221c";
-      handwriting(g, String(i + 1).padStart(2, "0") + " — " + title, 40, 44, 19, ink, random, -0.02);
-      drawings[i % drawings.length](g, w, h, random, ink);
-      for (let y = 262; y < h - 16; y += 18) scrawl(g, 42, y, w - 70 - random() * 40, random, "rgba(38,34,28,.75)");
-      // Uma digital suja num canto.
-      g.fillStyle = "rgba(70,30,22,.28)";
-      g.beginPath();
-      g.ellipse(w - 40, h - 46, 13, 17, 0.4, 0, Math.PI * 2);
-      g.fill();
-      // Fita adesiva no topo.
-      g.fillStyle = "rgba(225,220,190,.75)";
-      g.save();
-      g.translate(w / 2, 6);
-      g.rotate(-0.05);
-      g.fillRect(-34, -8, 68, 18);
-      g.restore();
-      // Cantos rasgados.
-      g.globalCompositeOperation = "destination-out";
-      g.beginPath();
-      g.moveTo(w, h);
-      for (let k = 0; k <= 8; k++) g.lineTo(w - k * 5 - random() * 4, h - (8 - k) * 5 - random() * 4);
-      g.lineTo(w, h - 50);
-      g.fill();
-      g.beginPath();
-      g.moveTo(0, 0);
-      for (let k = 0; k <= 5; k++) g.lineTo(k * 5 + random() * 3, (5 - k) * 4 + random() * 3);
-      g.fill();
-      g.globalCompositeOperation = "source-over";
-    },
-    false,
-  );
-}
-
 // A diferença entre vermelho e verde separa a impressão do papel.
 // Cada recorte usa uma área de contato distinta da referência.
 function handTraces(canvasTexture, rng) {
@@ -250,8 +33,8 @@ function handTraces(canvasTexture, rng) {
           const edge = Math.min(1, (x - start) / 29, (start + span - x) / 38,
             (y - 28) / 26, (618 - y) / (25 + random() * 50));
           const pressure = Math.min(1, pigment * 1.3) * edge;
-          data[p] = 250 - pressure * 46 - random() * 22;
-          data[p + 1] = 55 - pressure * 46;
+          data[p] = 182 - pressure * 54 - random() * 27;
+          data[p + 1] = 45 - pressure * 37;
           data[p + 2] = 35 - pressure * 20;
           data[p + 3] = 255 * pressure;
         }
@@ -265,7 +48,7 @@ function handTraces(canvasTexture, rng) {
         if (y <= 320 || random() < 0.55) continue;
         const len = 22 + random() ** 2 * 125;
         let drift = 0;
-        g.fillStyle = "rgba(175,18,12,.76)";
+        g.fillStyle = "rgba(102,12,6,.84)";
         for (let t = 0; t < len; t++) {
           drift += (random() - 0.49) * 0.48;
           g.fillRect(x + drift, y + t, 1.2 + 2 * (1 - t / len), 1.4);
@@ -392,7 +175,7 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
           center(z) + dz * (tile / 2 - 0.02) + (dx ? along : 0),
         );
         mesh.rotation.y = Math.atan2(-dx, -dz);
-        mesh.rotation.z = (pick() - 0.5) * 0.3;
+        mesh.rotation.z = (pick() - 0.5) * (hand ? .045 : .3);
         // Intercala pistas sem alterar a sequência de geração do mapa.
         if (count % 7 === 3) {
           const index = Math.floor(count / 7) % 2;

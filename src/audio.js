@@ -76,7 +76,8 @@ export function soundSystem() {
   function step(kind, intensity, pan, pursuer = false) {
     lastStep = (lastStep + 1 + Math.floor(Math.random() * 3)) % 4;
     const speed = (.93 + Math.random() * .14) * (pursuer ? .76 : 1);
-    effect(kind, .39 * intensity, pan, speed, 0, lastStep);
+    const gain = pursuer ? .26 : kind === "office" ? .145 : .18;
+    effect(kind, gain * intensity, pan, speed, 0, lastStep);
   }
 
   function heartbeat(effort) {
@@ -203,19 +204,63 @@ export function soundSystem() {
       master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
+      const air = ctx.createBufferSource();
+      air.buffer = noise();
+      air.loop = true;
+      draft = ctx.createBiquadFilter();
+      draft.type = "bandpass";
+      draft.Q.value = .69;
+      airGain = ctx.createGain();
+      airGain.gain.value = 0;
+      air.connect(draft).connect(airGain).connect(master);
+      air.start();
+      hum = ctx.createGain();
+      hum.gain.value = 0;
+      hum.connect(master);
       for (const hz of [54.8, 110.1]) {
-        const oscillator = ctx.createOscillator(),
-          gain = ctx.createGain();
-        oscillator.type = "sine";
+        const oscillator = ctx.createOscillator(), gain = ctx.createGain();
         oscillator.frequency.value = hz;
-        gain.gain.value = hz < 100 ? 0.1 : 0.024;
-        oscillator.connect(gain).connect(master);
+        gain.gain.value = hz < 100 ? 1 : .22;
+        oscillator.connect(gain).connect(hum);
         oscillator.start();
       }
     }
     if (enabled) void loadBreath();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
   }
+  // Air and structure-borne sounds follow the room, power and pursuit.
+  // Use game time so a pause never queues a burst of missed events.
+  const rooms = {
+    office: [226, .12, .062, "vent"],
+    garage: [155, .19, .049, "rattle"],
+    forest: [430, .21, 0, "branch"],
+    snow: [540, .32, 0, "gust"],
+    market: [285, .19, .009, "rattle"],
+    store: [203, .08, .029, "vent"],
+  };
+  let draft, airGain, hum, lastMix = -1, nextSound = 0, motorOn;
+  function ambience(kind, time, power, pages, threat) {
+    if (!ctx || !enabled) return;
+    if (time < lastMix || !nextSound) nextSound = time + 5 + Math.random() * 4;
+    if (time >= lastMix && time - lastMix < .1 && motorOn === power) return;
+    lastMix = time;
+    motorOn = power;
+    const room = kind === "market" && indoors ? "store" : kind;
+    const [hz, volume, motor, cue] = rooms[room];
+    const wind = .74 + .18 * Math.sin(time * .83) + .12 * Math.sin(time * .41);
+    const space = 1 - .78 * threat;
+    draft.frequency.setTargetAtTime(hz * (.6 + .52 * wind), ctx.currentTime, .28);
+    airGain.gain.setTargetAtTime(volume * wind * space, ctx.currentTime, .32);
+    hum.gain.setTargetAtTime(power ? motor * space : 0, ctx.currentTime, .19);
+    fridge?.gain.setTargetAtTime(power && indoors ? .021 : 0, ctx.currentTime, .23);
+    if (time < nextSound) return;
+    nextSound = time + 12 + Math.random() * 13 - pages * .74;
+    if (threat < .18) {
+      const pan = (Math.random() < .5 ? -1 : 1) * (.42 + Math.random() * .46);
+      effect(cue, .105 + pages * .007, pan, .82 + Math.random() * .28, 0, pages % 3);
+    }
+  }
+
   let fridge,
     indoors = false;
   function market(inside, ring) {
@@ -235,10 +280,12 @@ export function soundSystem() {
         motor.start();
       }
     }
-    fridge.gain.setTargetAtTime(inside ? 0.038 : 0, ctx.currentTime, 0.35);
+    lastMix = -1;
   }
   function level(active) {
     if (!active) {
+      nextSound = 0;
+      lastMix = -1;
       market(false, false);
       stopBreath();
       stopHiss();
@@ -252,6 +299,7 @@ export function soundSystem() {
   }
   return {
     market,
+    ambience,
     wake,
     level,
     effect,
@@ -284,6 +332,8 @@ export function soundSystem() {
     set(value) {
       enabled = value;
       if (!value) {
+        nextSound = 0;
+        lastMix = -1;
         stopBreath();
         stopHiss();
       }

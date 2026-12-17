@@ -1,16 +1,26 @@
+import { highwayFloor } from "./highway.js";
+
+export function footSurface(kind, tx, tz) {
+  if (kind !== "market") return kind;
+  const floor = highwayFloor(tx, tz);
+  return floor === "floor" ? "forest" : floor;
+}
+
 // Short, reusable mono buffers synthesized at the device sample rate.
 // Frequency of the body impact, sole texture, scuff duration, loose grains, room return.
 const surfaces = {
-  office: [96, 780, .16, 4, .06],
+  office: [89, 490, .21, 1, .025],
   garage: [148, 2450, .094, 3, .26],
-  market: [122, 1810, .13, 18, 0],
+  road: [122, 1810, .13, 18, 0],
+  lot: [144, 2030, .085, 3, .05],
+  trail: [108, 1240, .155, 26, 0],
   vinyl: [168, 3160, .072, 0, .12],
   forest: [88, 2840, .22, 46, 0],
   snow: [76, 4470, .28, 86, 0],
 };
 
 export function renderFoley(kind, rate, variation = 0) {
-  const duration = { pulse: .38, outage: 1.1, scrape: 1, door: .78 }[kind] ?? .56;
+  const duration = { rattle: 1.4, branch: .88, vent: 1.8, gust: 2.2, pulse: .38, outage: 1.1, scrape: 1, door: .78 }[kind] ?? .56;
   const samples = new Float32Array(Math.ceil(rate * duration));
   let seed = 13973 + variation * 7907;
   const rand = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
@@ -56,7 +66,7 @@ export function renderFoley(kind, rate, variation = 0) {
   if (surfaces[kind]) {
     const [hz, texture, tail, count, reflection] = surfaces[kind];
     const heel = .022 + rand() * .02, toe = heel + .049 + .046 * rand();
-    const soft = kind === "office" || kind === "snow" || kind === "forest";
+    const soft = kind === "office" || kind === "snow" || kind === "forest" || kind === "trail";
     brush(0, .096, texture * .45, .17, .28);
     impact(heel, hz * (.89 + rand() * .22), soft ? .35 : .43, soft ? .22 : .14);
     brush(heel, tail, texture, soft ? .21 : .35);
@@ -72,8 +82,31 @@ export function renderFoley(kind, rate, variation = 0) {
       grains(toe, .27, 26, 7400, .48);
       brush(0, .32, 2210, .17, .29);
     }
+    if (kind === "trail") grains(heel, .14, 14, 2750, .24);
     if (kind === "vinyl") brush(toe + .022, .09, 1120, .32, .17);
     room(reflection);
+  } else if (kind === "vent") {
+    brush(0, 1.76, 175, .68, .28);
+    brush(.38, 1.26, 660, .17, .26);
+    impact(.93, 107, .32, .36);
+    room(.27);
+  } else if (kind === "branch") {
+    brush(0, .44, 1650, .21, .22);
+    grains(.06, .46, 45, 3140, .27);
+    impact(.21, 384, .45, .09);
+    impact(.236, 193, .23, .14);
+    brush(.21, .63, 870, .35);
+  } else if (kind === "rattle") {
+    for (const t of [0, .23, .29]) {
+      impact(t, 150, t ? .28 : .46, .31);
+      grains(t, .093, 8, 3700, .44);
+      brush(t, .85, 812, .24);
+    }
+    room(.41);
+  } else if (kind === "gust") {
+    brush(0, 2.18, 220, .81, .28);
+    brush(.34, 1.82, 620, .58, .19);
+    grains(.51, 1.26, 120, 2800, .09);
   } else if (kind === "pulse") {
     // Keep the gap between the two heart sounds independent of playback tempo.
     impact(0, 74, .72, .22);

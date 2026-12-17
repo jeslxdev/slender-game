@@ -1,5 +1,5 @@
 import { rng } from "./maps.js";
-import { woodland, trail, drawLandmarks } from "./highway.js";
+import { woodland, highwayFloor, drawLandmarks } from "./highway.js";
 import { sedan, roadLights, stationSign } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
@@ -122,12 +122,7 @@ export const THEMES = {
     wallRepeat: 2,
     floorScale: 3,
     // Zonas do chão: pista, pátio do posto, piso do mercado e mato.
-    floorType(x, z) {
-      if (z >= 3 && z <= 6) return "road";
-      if (z >= 7 && z <= 11 && x >= 7 && x <= 19) return "lot";
-      if (z >= 12 && z <= 19 && x >= 9 && x <= 17) return "vinyl";
-      return trail(x, z) ? "trail" : "floor";
-    },
+    floorType: highwayFloor,
     indoor: (x, z) => z >= 12 && z <= 19 && x >= 9 && x <= 17,
     wallBucket: "store",
     surfaces: {

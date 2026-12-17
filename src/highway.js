@@ -16,6 +16,14 @@ export function trail(x, z) {
     (z <= 30 && between(x, west(z), west(z-1))));
 }
 
+// Shared by rendering and sound. Coordinates are tile indices, not metres.
+export function highwayFloor(x, z) {
+  if (z >= 3 && z <= 6) return "road";
+  if (z >= 7 && z <= 11 && x >= 7 && x <= 19) return "lot";
+  if (z >= 12 && z <= 19 && x >= 9 && x <= 17) return "vinyl";
+  return trail(x, z) ? "trail" : "floor";
+}
+
 // Mesma distribuição para renderização, física e todos os participantes.
 export function woodland(plan, center) {
   let seed = 47029;

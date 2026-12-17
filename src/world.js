@@ -21,7 +21,9 @@ import {
 } from "./level.js";
 import { MAP } from "./maps.js";
 import { THEMES, officeProp, thicket, parkedCar } from "./themes.js";
-import { pageTexture, wallMarks, floorLitter } from "./dread.js";
+import { pageTexture } from "./pages.js";
+import { bloodTrails } from "./blood.js";
+import { wallMarks, floorLitter } from "./dread.js";
 import { createLeaves, createFootprints, swayMaterials, tickWind, gust } from "./nature.js";
 
 const theme = THEMES[MAP.theme.kind] || null;
@@ -245,45 +247,6 @@ function sign(text, bg, fg, width = 256) {
       g.globalAlpha = .55;
       g.lineWidth = 2;
       g.strokeRect(5,5,w-10,h-10);
-    },
-    false,
-  );
-}
-function noteTexture(i) {
-  return canvasTexture(
-    192,
-    256,
-    (g, w, h) => {
-      grain(g, w, h, [209, 199, 161], 19);
-      g.strokeStyle = "#373328";
-      g.lineWidth = 2;
-      g.fillStyle = g.strokeStyle;
-      g.font = "18px monospace";
-      g.fillText("FOLHA " + String(i + 1).padStart(2, "0"), 17, 35);
-      for (let j = 0; j < 14; j++) {
-        const x = 24 + random() * 115,
-          y = 137 + random() * 56;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + random() * 32, y - 4 - random() * 10);
-        g.stroke();
-      }
-      g.lineWidth = 4;
-      g.beginPath();
-      g.ellipse(95, 82, 11, 17, 0, 0, 7);
-      g.moveTo(95, 99);
-      g.lineTo(94, 143);
-      g.moveTo(76, 134);
-      g.lineTo(87, 103);
-      g.lineTo(104, 103);
-      g.lineTo(116, 136);
-      g.moveTo(94, 140);
-      g.lineTo(83, 174);
-      g.moveTo(94, 140);
-      g.lineTo(104, 176);
-      g.stroke();
-      g.fillRect(20, 213, 90, 2);
-      g.fillRect(20, 224, 143, 2);
     },
     false,
   );
@@ -629,6 +592,9 @@ export function createWorld(host) {
           ao *= 0.5 + 0.5 * smooth(0, 1.0, d);
         }
       }
+      // Sparse pools of light in enclosed areas leave the intersections in shadow.
+      const enclosed = !theme?.outdoor || theme.indoor?.(Math.floor(x / TILE), Math.floor(z / TILE));
+      if (enclosed) light *= .66 + .17 * Math.cos(px * .46) * Math.sin(pz * .67);
       const value = ao * Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
       colors.push(
         value * (archive ? 0.86 : 1.04) * tint[0],
@@ -883,6 +849,7 @@ export function createWorld(host) {
   }
   const pin = new T.CylinderGeometry(.012, .009, .013, 8).rotateX(Math.PI/2);
   const pinHead = mat(0x99291b);
+  const paperLight = { value: 1 };
   const notes = PAGES.map(([x, z], i) => {
     const p = mountPoint(x, z);
     if (kind === "forest" && i !== 0 && i !== 7) trunkBehind(p);
@@ -899,11 +866,27 @@ export function createWorld(host) {
       curledPage(i),
       new T.MeshBasicMaterial({
         vertexColors: true,
-        map: pageTexture(i, PAGES[i][2], canvasTexture, random),
+        map: pageTexture(i, kind, canvasTexture),
         transparent: true,
         alphaTest: 0.1,
       }),
     );
+    // A faint paper silhouette remains readable when the power cuts out.
+    sheet.material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { flashPower: flash, flashDirection: direction, lampOrigin, paperLight });
+      shader.vertexShader = "varying vec3 sheetPos;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nsheetPos=(modelMatrix*vec4(position,1.)).xyz;"
+      );
+      shader.fragmentShader = "varying vec3 sheetPos; uniform vec3 lampOrigin, flashDirection; uniform float flashPower, paperLight;\n" +
+        shader.fragmentShader.replace("#include <color_fragment>", `
+          #include <color_fragment>
+          vec3 ray = sheetPos - lampOrigin;
+          float beam = smoothstep(.69,.95,dot(normalize(ray), flashDirection));
+          float bounce = flashPower * beam / (1. + dot(ray,ray)*.115);
+          diffuseColor.rgb *= clamp(vec3(paperLight * .48) + vec3(1.,.965,.9)*bounce*.58, .08, 1.12);
+        `);
+    };
     const tack = new T.Mesh(pin, pinHead);
     tack.position.set(0, .236, .009);
     sheet.add(tack);
@@ -913,6 +896,7 @@ export function createWorld(host) {
     sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
   });
+  bloodTrails(scene, notes, kind, canvasTexture, rng);
   // Pilhas sobressalentes: três pares escondidos, de preferência em becos
   // sem saída, longe do início e das páginas.
   const batteries = (() => {
@@ -997,6 +981,7 @@ export function createWorld(host) {
     flickerUntil = 0,
     flickering = false;
   function shade(scale) {
+    paperLight.value = scale;
     for (const m of powered) {
       if (!m.userData.base) m.userData.base = m.color.clone();
       m.color.copy(m.userData.base).multiplyScalar(scale);
@@ -1024,6 +1009,7 @@ export function createWorld(host) {
   }
   function setPower(on) {
     poweredOn = on;
+    paperLight.value = on ? 1 : .18;
     flickering = false;
     for (const m of powered) {
       if (!m.userData.base) m.userData.base = m.color.clone();
