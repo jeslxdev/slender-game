@@ -43,6 +43,7 @@ export function drawLandmarks(add, m, sign) {
         add.box(0.09, 2.5, 0.09, x + side * 1.66, 1.25, z - 0.6, m.pole);
         add.box(0.12, 0.5, 0.48, x + side * 1.3, 0.25, z, m.pole);
       }
+      add.box(2.1,.44,.14,x,2.38,z-.77,m.pole);
       sign("LINHA 47", "#213431", "#f6deb0", x, 2.38, z - 0.85, Math.PI, 2, 0.4);
     } else if (kind === "logs") {
       for (let row = 0; row < 3; row++) for (let i = 0; i < 4-row; i++) {
@@ -53,8 +54,14 @@ export function drawLandmarks(add, m, sign) {
     } else if (kind === "tent") {
       for (const side of [-1,1])
         add.tilt(2.2, 0.07, 2.5, x+side*0.7, 0.83, z, m.tent, 0, 0, -side*0.87);
-      for (let i=0; i<14; i++)
-        add.box(2.8-i*0.2, 0.12, 2.43, x, 0.06+i*0.12, z, m.glass);
+      for (const side of [-1,1]) {
+        const end = z+side*1.24;
+        const apex = [x,1.66,end];
+        add.triangle([x-side*1.4,0,end],[x-side*.63,0,end],apex,m.tent);
+        add.triangle([x-side*.63,0,end],[x+side*.63,0,end],apex,m.tire);
+        add.triangle([x+side*.63,0,end],[x+side*1.4,0,end],apex,m.tent);
+        for(const u of [-1,1]) add.limb(apex,[x+u*1.34,.04,end],.033,.033,m.fence);
+      }
       add.box(0.06, 1.72, 2.65, x, 0.86, z, m.fence);
     } else {
       add.box(2.4, 2.2, 2.4, x, 1.1, z, m.roof);

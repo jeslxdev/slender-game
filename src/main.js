@@ -312,11 +312,12 @@ function start() {
     graphicsError();
     return;
   }
+  const faceShelter = MAP.theme.kind === "forest" || MAP.theme.kind === "snow";
   session = {
     physics: createPhysics(),
     x: center(SPAWN[0]),
     z: center(SPAWN[1]),
-    yaw: HIGHWAY ? -1.87 : 0,
+    yaw: HIGHWAY ? -1.87 : faceShelter ? world.door.yaw : 0,
     pitch: 0,
     stamina: freshStamina(),
     breathClock: 0,
@@ -377,7 +378,7 @@ function start() {
   lampLabel();
   world.enemy.visible = false;
   world.pose(0, 0);
-  world.exitSign.material.color.setHex(0xffffff);
+  world.showExitReady(false);
   world.camera.fov = 68;
   world.camera.updateProjectionMatrix();
   near = null;
@@ -1010,6 +1011,7 @@ function setPower(on, next) {
   s.power = on;
   s.repair = 0;
   world.setPower(on);
+  world.showExitReady(s.pages.size === 8 && (!HIGHWAY || s.errands.fueled));
   if (on) {
     if (next !== undefined) s.nextOutage = next;
     sound.tone(320, 0.3, 0.16);
@@ -1117,6 +1119,7 @@ function interact() {
   if (near === "exit" && HIGHWAY && !s.hunter && !s.errands.fueled) {
     if (s.errands.gallon === 2) {
       s.errands.fueled = true;
+      world.showExitReady(s.pages.size === 8);
       s.errands.gallon = 0;
       sound.tone(300, 0.3, 0.14);
       note("Viatura abastecida.", 3);
@@ -1183,7 +1186,7 @@ function collectPage(id, mine, who) {
         : "Página recuperada • " + PAGES[id][2],
       4,
     );
-  if (s.pages.size === 8) world.exitSign.material.color.setHex(0xabff9c);
+  if (s.pages.size === 8) world.showExitReady(!HIGHWAY || s.errands.fueled);
   targeting();
 }
 $("interact").onclick = interact;

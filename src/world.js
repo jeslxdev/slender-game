@@ -1,3 +1,5 @@
+import { noteLandmark } from "./landmarks.js";
+import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
@@ -238,7 +240,11 @@ function sign(text, bg, fg, width = 256) {
       g.font = "bold 54px monospace";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(text, w / 2, h / 2);
+      g.fillText(text, w / 2, h / 2, w-22);
+      g.strokeStyle = fg;
+      g.globalAlpha = .55;
+      g.lineWidth = 2;
+      g.strokeRect(5,5,w-10,h-10);
     },
     false,
   );
@@ -318,6 +324,12 @@ export function createWorld(host) {
   function box(w, h, d, x, y, z, material) {
     push(new T.BoxGeometry(w, h, d).translate(x, y, z), material);
   }
+  const kind = MAP.theme.kind;
+  const door = mountPoint(...EXIT);
+  const wallX = EXIT[0] - Math.round(Math.sin(door.yaw));
+  const wallZ = EXIT[1] - Math.round(Math.cos(door.yaw));
+  if (kind === "forest" || kind === "snow")
+    lamps.push([door.x + Math.sin(door.yaw)*.55, door.z + Math.cos(door.yaw)*.55]);
   const special = theme ? [] : ["8,15", "9,13", "8,10", "20,4", "4,19"];
   // Materiais dos adereços low-poly dos mapas novos.
   const wear = propTextures(canvasTexture, rng, MAP.id === "garagem");
@@ -458,6 +470,11 @@ export function createWorld(host) {
   }
   if (theme) {
     const scatter = rng(977);
+    // Leave room for mounted objects and the sight line from the trail.
+    const reserved = new Set(PAGES.map(([x,z]) => {
+      const p = mountPoint(x,z);
+      return [x-Math.round(Math.sin(p.yaw)),z-Math.round(Math.cos(p.yaw))].join(",");
+    }));
     PLAN.forEach((row, z) =>
       [...row].forEach((v, x) => {
         const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
@@ -470,14 +487,17 @@ export function createWorld(host) {
           lamps.push([center(x), center(z)]);
           theme.fixture(add, center(x), center(z), props, HEIGHT, side, x, z);
         }
-        if (MAP.id === "mercado" && x === 0 && z === 4) return;
+        // The exit structure (or patrol car) owns this entire collision cell.
+        if (x === wallX && z === wallZ) return;
+        const clear = reserved.has(x+","+z) ||
+          (theme.natural && Math.abs(x-wallX)<=1 && Math.abs(z-wallZ)<=1);
         if (v === "#" && theme.natural) {
           const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz));
           // Blocos internos (sem caminho ao lado) ganham só uma árvore alta de silhueta.
-          if (edges.length) thicket(add, x, z, scatter, props, theme.trees || (theme.snow ? "snow" : "mixed"), edges);
+          if (edges.length) thicket(add, x, z, scatter, props, theme.trees || (theme.snow ? "snow" : "mixed"), edges, clear);
           else if (scatter() < 0.6) thicket(add, x, z, scatter, props, theme.trees || (theme.snow ? "snow" : "mixed"), []);
         }
-        if (v === "#" && theme.prop) {
+        if (v === "#" && theme.prop && !clear) {
           // Só decora blocos que fazem fronteira com o caminho.
           const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) =>
             free(x + dx, z + dz),
@@ -497,12 +517,21 @@ export function createWorld(host) {
         lz = center(z);
       const maintenance = z >= 18,
         archive = !maintenance && x >= 16;
+      if ((x*17 + z*23) % 19 === 0) {
+        // Ceiling return, set to one side of the light and service pipes.
+        box(.73,.046,.65,lx+.97,HEIGHT-.025,lz+.93,props.shelf);
+        box(.65,.028,.57,lx+.97,HEIGHT-.048,lz+.93,props.tire);
+        for (let i=-3; i<=3; i++) box(.024,.028,.56,lx+.97+i*.085,HEIGHT-.072,lz+.93,props.metal);
+      }
       if (maintenance) {
         // Suspended parallel service pipes follow the accessible floor.
         for (const offset of [-0.76, -0.52]) {
           box(0.1, 0.1, TILE, lx + offset, HEIGHT - 0.18, lz, pipe);
         }
-        box(0.5, 0.055, 0.08, lx - 0.64, HEIGHT - 0.24, lz, trim);
+        box(.5,.055,.08,lx-.64,HEIGHT-.24,lz+.67,trim);
+        for (const dx of [-.85,-.43]) box(.023,.24,.05,lx+dx,HEIGHT-.12,lz+.67,trim);
+        if (z === 18 && free(x,17))
+          for (const dx of [-.76,-.52]) box(.1,.2,.1,lx+dx,HEIGHT-.1,lz-TILE/2+.05,pipe);
       }
       const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
       if (
@@ -576,6 +605,19 @@ export function createWorld(host) {
       if (type === "wall") {
         ao *= 0.5 + 0.5 * smooth(0, 0.85, py);
         if (!theme?.outdoor) ao *= 1 - 0.35 * smooth(HEIGHT - 0.7, HEIGHT, py);
+      } else if (theme?.natural && type === "floor") {
+        // Bake contact shadows at the edges of dense woods and buildings.
+        // Sample in world space so adjacent tiles agree on shared vertices.
+        const tx = Math.floor(px/TILE), tz = Math.floor(pz/TILE);
+        let distance = 1.65;
+        for (let j=tz-1; j<=tz+1; j++) for (let i=tx-1; i<=tx+1; i++) {
+          const cell = PLAN[j]?.[i];
+          if (cell !== "#" && cell !== "B") continue;
+          const dx = Math.max(0, Math.abs(px-center(i))-TILE/2);
+          const dz = Math.max(0, Math.abs(pz-center(j))-TILE/2);
+          distance = Math.min(distance, Math.sqrt(dx*dx + dz*dz));
+        }
+        ao = .48 + .52*smooth(0,1.65,distance);
       } else if (!theme?.natural) {
         const lx = px - x,
           lz = pz - z,
@@ -659,9 +701,10 @@ export function createWorld(host) {
   );
   if (!theme?.natural)
     wallMarks(scene, PLAN, (x,z) => free(x,z) || PLAN[z]?.[x] === "C", center, TILE, HEIGHT, canvasTexture, rng);
-  theme?.special?.(add, PLAN, props, HEIGHT, (text, bg, fg, x, y, z, yaw, w, h) =>
-    panel(w, h, x, y, z, yaw, new T.MeshBasicMaterial({ map: sign(text, bg, fg, 384), color: 0x9a9a9a, side: T.DoubleSide })),
-  );
+  function placeSign(text, bg, fg, x, y, z, yaw, w, h) {
+    panel(w, h, x, y, z, yaw, mat(0xbfbdb5,sign(text,bg,fg,384)));
+  }
+  theme?.special?.(add, PLAN, props, HEIGHT, placeSign);
   // Atendente do mercado: magro, pálido, boné, atrás do balcão. A cabeça
   // acompanha o jogador com atraso e às vezes vira de uma vez.
   const sliding = [];
@@ -762,12 +805,11 @@ export function createWorld(host) {
       props.needle,
       props.needleSnow,
     ]);
-  const kind = MAP.theme.kind;
   const leaves =
     kind === "forest"
       ? createLeaves(scene, {
           kind: "leaf",
-          count: 340,
+          count: 165,
           free,
           tile: TILE,
           canvasTexture,
@@ -776,8 +818,9 @@ export function createWorld(host) {
       : kind === "market"
         ? createLeaves(scene, {
             kind: "trash",
-            count: 90,
-            free: (x, z) => free(x, z) && !insideMarket(center(x), center(z)),
+            count: 42,
+            free: (x, z) => free(x,z) && !insideMarket(center(x),center(z)) &&
+              !(x >= 7 && x <= 19 && z >= 8 && z <= 11),
             tile: TILE,
             canvasTexture,
             palette: [0xd8d0b8, 0xb9b098, 0x9a8f78],
@@ -842,7 +885,8 @@ export function createWorld(host) {
   const pinHead = mat(0x99291b);
   const notes = PAGES.map(([x, z], i) => {
     const p = mountPoint(x, z);
-    if (theme?.natural && !p.partition && PLAN[z + Math.round(-Math.cos(p.yaw))]?.[x + Math.round(-Math.sin(p.yaw))] === "#") trunkBehind(p);
+    if (kind === "forest" && i !== 0 && i !== 7) trunkBehind(p);
+    noteLandmark(add, p, kind, i, props, placeSign);
     if (p.partition) {
       box(0.95, 0.85, 0.055, p.x, 1.45, p.z - 0.045 * Math.cos(p.yaw), trim);
       box(0.87, 0.77, 0.012, p.x, 1.45, p.z - 0.012 * Math.cos(p.yaw), mat(0x786b4a));
@@ -992,23 +1036,15 @@ export function createWorld(host) {
     breaker.lamp.material.color.setHex(on ? 0x5cff7a : 0xff3b2f);
     breaker.lever.rotation.x = on ? 0 : 0.9;
   }
-  const door = mountPoint(...EXIT);
-  if (theme?.natural && kind !== "market") {
-    // Fachada da cabana ou do posto: tábuas, telhado e janela escura.
-    const back = 0.25,
-      cx = door.x - Math.sin(door.yaw) * back,
-      cz = door.z - Math.cos(door.yaw) * back;
-    const wood = mat(0x4a3626),
-      dark = mat(0x0d0c0a);
-    add.tilt(3.4, HEIGHT, 0.4, cx, HEIGHT / 2, cz, wood, 0, door.yaw, 0);
-    add.tilt(3.8, 0.25, 1.6, cx, HEIGHT + 0.35, cz, theme.snow ? props.snowCap : props.deadwood, 0.35, door.yaw, 0);
-    const side = [Math.cos(door.yaw), -Math.sin(door.yaw)];
-    add.tilt(0.6, 0.5, 0.42, cx + side[0] * 1.15, 1.6, cz + side[1] * 1.15, dark, 0, door.yaw, 0);
-  }
   if (kind !== "market") {
+    exitDetails(add, door, props, kind, TILE, HEIGHT);
     const frame = serviceDoor();
-    frame.position.set(door.x, 0, door.z);
-    frame.rotation.y = door.yaw;
+    // Bake into world coordinates so the same flashlight falloff hits the door.
+    frame.geometry.rotateY(door.yaw).translate(door.x,0,door.z);
+    frame.material.dispose();
+    frame.material = new T.MeshBasicMaterial({ vertexColors: true });
+    lightProps(frame.material, flash, direction, lampOrigin);
+    powered.push(frame.material);
     scene.add(frame);
   }
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
@@ -1025,13 +1061,18 @@ export function createWorld(host) {
     );
   }
   const exitSign = doorPart(
-    0.81,
-    0.3,
+    kind === "market" ? .81 : 1.19,
+    kind === "market" ? .3 : .263,
     kind === "market" ? 0.69 : 2.65,
-    0.025,
+    kind === "market" ? .025 : .048,
     0,
-    mat(0xffffff, sign(MAP.exitLabel, "#504e3c", "#e3dcae", 384)),
+    mat(0xffffff, sign(MAP.exitLabel, kind === "market" ? "#504e3c" : "#164036", "#fff3ce", 384)),
   );
+  const lockLight = kind !== "market" && doorPart(.116,.047,1.32,.139,-.96,mat(0xe74120));
+  function showExitReady(ready) {
+    if (lockLight) lockLight.material.color.setHex(!poweredOn ? 0x100e0b : ready ? 0x67ff86 : 0xff4824);
+    exitSign.material.color.setHex(ready && (poweredOn || !lockLight) ? 0xabff9c : 0xffffff);
+  }
   for (const [material, list] of boxes) {
     if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
       lightProps(material, flash, direction, lampOrigin);
@@ -1070,18 +1111,11 @@ export function createWorld(host) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.012;
   enemy.add(shadow);
-  // Neve: partículas que acompanham a câmera e caem na diagonal com o vento.
+  // Only the blizzard uses falling points. Other maps keep their own
+  // ground litter and leaves without a camera-relative particle veil.
   let flakes = null;
-  // Partículas no ar de cada mapa: neve, garoa, cinza ou poeira.
-  const AIR = {
-    snow: { count: 2600, size: 0.06, color: 0xffffff, opacity: 0.85, fall: 1.6, wind: 3.2 },
-    market: { count: 1600, size: 0.03, color: 0x9aa6b8, opacity: 0.5, fall: 7, wind: 1.2 },
-    forest: { count: 500, size: 0.045, color: 0x8a8478, opacity: 0.6, fall: 0.35, wind: 0.3 },
-    office: { count: 450, size: 0.022, color: 0xe8dfb0, opacity: 0.4, fall: 0.06, wind: 0.08 },
-    garage: { count: 450, size: 0.025, color: 0xc9b48a, opacity: 0.4, fall: 0.08, wind: 0.1 },
-  };
-  const air = AIR[MAP.theme.kind];
-  if (air) {
+  if (theme?.snow) {
+    const air = { count: 2600, size: .055, color: 0xffffff, opacity: .85, fall: 1.6, wind: 3.2 };
     const count = air.count,
       spread = 22,
       pos = new Float32Array(count * 3);
@@ -1129,12 +1163,9 @@ export function createWorld(host) {
       if (x > half) x -= spread;
       if (x < -half) x += spread;
       if (z > half) z -= spread;
-      if (air === AIR.market) {
-        const wx = x + camera.position.x, wz = z + camera.position.z;
-        if (insideMarket(wx, wz) && y < HEIGHT) y += HEIGHT;
-        if (wx > 7 * TILE && wx < 20 * TILE && wz > 8 * TILE && wz < 12 * TILE && y < 5.5)
-          y = 5.5 + (i % 10) * 0.05;
-      }
+      if (y < 3.08 && Math.abs(x + camera.position.x - center(wallX)) < TILE/2 + .23 &&
+          Math.abs(z + camera.position.z - center(wallZ)) < TILE/2 + .23)
+        y += 3.1;
       pos.setXYZ(i, x, y, z);
     }
     pos.needsUpdate = true;
@@ -1249,7 +1280,7 @@ export function createWorld(host) {
     breaker,
     setPower,
     door,
-    exitSign,
+    showExitReady,
     flash,
     preview,
     syncDoors,

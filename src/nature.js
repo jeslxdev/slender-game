@@ -79,6 +79,7 @@ export function createLeaves(scene, { kind, count, free, tile, canvasTexture, pa
   let ready = false;
 
   function spawn(it, around, high) {
+    if (kind === "trash") high = false;
     for (let tries = 0; tries < 12; tries++) {
       const a = Math.random() * Math.PI * 2,
         d = 2 + Math.random() * 14;
@@ -98,7 +99,7 @@ export function createLeaves(scene, { kind, count, free, tile, canvasTexture, pa
     update(dt, t, eye, stride) {
       if (!ready) {
         // Metade já começa no chão, metade caindo.
-        items.forEach((it, i) => spawn(it, eye, i % 2 === 0));
+        items.forEach((it, i) => spawn(it, eye, i % 6 === 0));
         ready = true;
       }
       const g = gust(t),

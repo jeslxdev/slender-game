@@ -66,6 +66,11 @@ export const entrances = [
   { x: center(16), z: 20 * TILE },
 ];
 export const panelWidth = TILE / 4;
+// The lamp arms overhang the road, but only the bases obstruct walking.
+export const roadLights = [3,10,17,24,31,38].map(column => ({
+  column, x: center(column), z: center(3)-2.03,
+}));
+export const stationSign = { x: center(6), z: center(7) };
 export const sedan = { length: 4.58, width: 1.84, height: 1.48 };
 export const insideMarket = (x, z) =>
   x > 9 * TILE && x < 18 * TILE && z > entrances[0].z && z < entrances[1].z;

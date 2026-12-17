@@ -1,6 +1,6 @@
 import { woodland, landmarks } from "./highway.js";
 import { MAP } from "./maps.js";
-import { entrances, panelWidth, sedan } from "./roadside.js";
+import { entrances, panelWidth, sedan, roadLights, stationSign } from "./roadside.js";
 import {
   Body,
   Box,
@@ -73,7 +73,11 @@ export function createPhysics() {
     return obstacle(new Box(new Vec3(width / 2, height / 2, depth / 2)), x, height / 2, z);
   }
   for (const {x,z,side:[dx,dz],roll} of furniture) {
-    if (roll < .18 || roll >= .44) continue;
+    if (roll < .18) {
+      block(center(x)+dx*2.1,center(z)+dz*2.1,.6,.6,1.02);
+      continue;
+    }
+    if (roll >= .44) continue;
     const drawer = roll < .34;
     const width = drawer ? .63 : 1.03, depth = drawer ? .94 : .62;
     const offset = TILE/2 + depth/2;
@@ -94,6 +98,8 @@ export function createPhysics() {
       if (!groves.has(key)) groves.set(key, obstacle(undefined, a, 2, b));
       groves.get(key).addShape(new Cylinder(0.19, 0.29, 4, 8), new Vec3(x - a, 0, z - b));
     }
+    for (const light of roadLights) block(light.x,light.z,.28,.28,6.2);
+    block(stationSign.x,stationSign.z,.3,.3,7);
     for (const [x, z, , width, depth, height] of landmarks)
       block(center(x), center(z), width, depth, height);
     PLAN.forEach((row, z) => [...row].forEach((tile, x) => {

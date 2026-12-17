@@ -1,6 +1,6 @@
 import { rng } from "./maps.js";
 import { woodland, trail, drawLandmarks } from "./highway.js";
-import { sedan } from "./roadside.js";
+import { sedan, roadLights, stationSign } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
 
@@ -88,7 +88,12 @@ export function parkedCar(add, x, z, column, m, snow) {
       for (const k of [-1,1]) add.cone(.043,.27,x+k*.74,1.33,z+side*.757,m.ice,5);
     }
   } else {
-    for (const side of [-1,1]) add.box(5,.009,.09,x,.012,z+side*1.58,m.lineWhite);
+    for (const side of [-1,1]) {
+      add.box(5,.009,.09,x,.012,z+side*1.58,m.lineWhite);
+      // Low rubber wheel stops sit directly in front of each front tire.
+      add.box(.19,.115,.61,x+1.82,.0575,z+side*.85,m.tire);
+      add.box(.12,.01,.35,x+1.82,.119,z+side*.85,m.bollard);
+    }
   }
 }
 
@@ -154,22 +159,22 @@ export const THEMES = {
         g.lineWidth = 2;
         for (let x = 0; x <= w; x += w / 2) (g.beginPath(), g.moveTo(x, 0), g.lineTo(x, h), g.stroke());
         for (let y = 0; y <= h; y += h / 2) (g.beginPath(), g.moveTo(0, y), g.lineTo(w, y), g.stroke());
-        for (let i = 0; i < 5; i++) {
-          g.fillStyle = "rgba(15,12,10," + (0.25 + random() * 0.3) + ")";
+        for (let i = 0; i < 2; i++) {
+          g.fillStyle = "rgba(15,12,10," + (0.08 + random() * 0.09) + ")";
           g.beginPath();
           g.ellipse(random() * w, random() * h, 10 + random() * 30, 6 + random() * 18, random() * 3, 0, 7);
           g.fill();
         }
       },
       vinyl(g, w, h, { grain }) {
+        grain(g,w,h,[120,116,104],30);
+        g.globalAlpha = .65;
         const n = 8, s = w / n;
         for (let i = 0; i < n; i++)
           for (let j = 0; j < n; j++) {
             g.fillStyle = (i + j) % 2 ? "#8c8a80" : "#b9b6a6";
-            g.fillRect(i * s, j * s, s, s);
+            g.fillRect(i * s, j * s, s-1, s-1);
           }
-        g.globalAlpha = 0.5;
-        grain(g, w, h, [120, 116, 104], 30);
         g.globalAlpha = 1;
       },
       store(g, w, h, { grain, random }) {
@@ -208,8 +213,8 @@ export const THEMES = {
     },
     lamp(x, z) {
       if (z >= 13 && z <= 18 && x >= 9 && x <= 17) return (x === 9 || x === 13 || x === 17) && (z === 13 || z === 17);
-      if (z >= 8 && z <= 11 && x >= 7 && x <= 19) return (x === 8 || x === 14 || x === 19) && (z === 9 || z === 11);
-      return z === 3 && x % 7 === 3;
+      if (z >= 8 && z <= 11 && x >= 7 && x <= 19) return [8,11,14,17].includes(x) && (z === 9 || z === 11);
+      return z === 3 && roadLights.some(light => light.column === x);
     },
     fixture(add, lx, lz, mats, height, side, x, z) {
       if (z >= 13 && z <= 18) {
@@ -218,13 +223,14 @@ export const THEMES = {
         return;
       }
       if (z >= 8 && z <= 11) return; // a luz do posto vem da marquise
-      if (!side) return;
-      const [ox, oz] = side;
-      const at = (d) => [lx + ox * d, lz + oz * d];
-      const [px, pz] = at(1.68), [ax, az] = at(1.0), [hx, hz] = at(0.4);
-      add.box(0.14, 6.2, 0.14, px, 3.1, pz, mats.pole);
-      add.box(ox ? 1.4 : 0.1, 0.08, oz ? 1.4 : 0.1, ax, 6.15, az, mats.pole);
-      add.box(ox ? 0.6 : 0.3, 0.14, oz ? 0.6 : 0.3, hx, 6.08, hz, mats.sodium);
+      // Lamps stand on the verge, even when there is no neighbouring wall.
+      const { z: pz } = roadLights.find(light => light.column === x);
+      add.box(.14,6.2,.14,lx,3.1,pz,mats.pole);
+      add.box(.28,.42,.28,lx,.21,pz,mats.curb);
+      add.box(.1,.09,1.68,lx,6.15,pz+.8,mats.pole);
+      add.limb([lx,5.47,pz],[lx,6.13,pz+1],.045,.045,mats.pole);
+      add.box(.45,.15,.82,lx,6.06,pz+1.63,mats.pole);
+      add.box(.38,.045,.72,lx,5.97,pz+1.63,mats.sodium);
     },
     prop(add, x, z, random, mats, side) {
       if (!side || z < 2 || z > 7) return;
@@ -265,7 +271,11 @@ export const THEMES = {
         [...row].forEach((v, x) => {
           const cx = c(x), cz = c(z);
           if (v === "P") {
-            sign(String(1 + (x - 9) / 3 + (z - 8) * 2).padStart(2, "0"), "#90281d", "#fff1cb", cx, 3.32, cz - 0.2, Math.PI, 0.91, 0.63);
+            const number = String(1 + (x - 9) / 3 + (z - 8) * 2).padStart(2, "0");
+            add.box(.97,.69,.4,cx,3.32,cz,mats.pole);
+            for (const face of [-1,1])
+              sign(number,"#90281d","#fff1cb",cx,3.32,cz+face*.204,face>0?0:Math.PI,.91,.63);
+            add.card(4.18,3.26,cx,.015,cz,mats.shade,-Math.PI/2);
             add.box(3.2, 0.25, 2.4, cx, 0.125, cz, mats.curb);
             add.box(0.35, 5.0, 0.35, cx, 2.6, cz, mats.canopy);
             for (const d of [-0.95, 0.95]) {
@@ -336,10 +346,35 @@ export const THEMES = {
       for (let x = 0.6; x < (plan[0].length - 1) * T; x += 4) add.box(2.2, 0.02, 0.16, x, 0.012, 5 * T, mats.lineYellow);
       for (const zz of [3 * T + 0.3, 7 * T - 0.3]) add.box((plan[0].length - 2) * T, 0.02, 0.14, plan[0].length * T / 2, 0.012, zz, mats.lineWhite);
       // Totem do posto e letreiro do mercado.
-      add.box(0.3, 7, 0.3, c(6), 3.5, c(7), mats.pole);
-      sign("POSTO 47", "#9b2a22", "#f2e6c8", c(6), 7.2, c(7) - 0.17, Math.PI, 2.8, 1.05);
-      sign("GAS 6,49", "#101010", "#e8c040", c(6), 6.3, c(7) - 0.17, Math.PI, 2.8, 0.8);
-      sign("MERCADO", "#1f3a5a", "#f0e8d0", c(13), height + 0.8, c(12) - T / 2 - 0.05, Math.PI, 4.4, 1.1);
+      const { x: sx, z: sz } = stationSign;
+      add.box(.3,7,.3,sx,3.5,sz,mats.pole);
+      add.box(2.9,2.08,.32,sx,6.73,sz,mats.pole);
+      for(const dir of [-1,1]) {
+        const yaw = dir > 0 ? 0 : Math.PI;
+        sign("POSTO 47","#9b2a22","#f2e6c8",sx,7.2,sz+dir*.17,yaw,2.8,1.05);
+        sign("GAS 6,49","#101010","#e8c040",sx,6.3,sz+dir*.17,yaw,2.8,.8);
+      }
+      // Both sliding entrances have a raised fascia, a threshold and a mat.
+      for (const [column,edge,face,title] of [[13,12,-1,"MERCADO"],[16,20,1,"SERVIÇO"]]) {
+        const x = c(column), z = edge*T, yaw = face < 0 ? Math.PI : 0;
+        add.box(4.6,1.17,.31,x,height+.8,z,mats.pole);
+        sign(title,"#1f3a5a","#f2e8cb",x,height+.8,z+face*.162,yaw,4.4,1.04);
+        add.box(3.6,.03,.27,x,.015,z,mats.metal);
+        add.box(2.08,.027,1.24,x,.016,z-face*.93,mats.tire);
+        for(const side of [-1,1]) {
+          add.box(.13,1.34,.12,x+side*1.53,height+.7,z-face*.17,mats.metal);
+          add.box(.12,2.72,.18,x+side*1.75,1.36,z,mats.pole);
+          add.box(.29,.51,.18,x+side*2.12,2.22,z+face*.06,mats.pole);
+          add.box(.19,.4,.18,x+side*2.12,2.22,z+face*.095,mats.sodium);
+        }
+        add.box(4.99,.1,.97,x,height-.04,z+face*.39,mats.roof);
+        add.box(4.99,.08,.06,x,height-.08,z+face*.87,mats.stripe);
+        add.box(2.52,.045,.21,x,height-.113,z+face*.59,mats.sodium);
+      }
+      // Checkout identification hangs above the actual clerk.
+      for (const u of [-.8,.8]) add.box(.024,.42,.024,c(10)+.6+u,height-.2,c(18),mats.metal);
+      add.box(1.89,.43,.07,c(10)+.6,height-.6,c(18),mats.pole);
+      sign("CAIXA","#224033","#ffe8be",c(10)+.6,height-.6,c(18)-.04,Math.PI,1.84,.39);
     },
   },
   forest: {
@@ -593,13 +628,19 @@ export const THEMES = {
         for(const side of [-1,1]) {
           const dz=cz+side*.19;
           add.cyl(.083,90,mid,height-.19,dz,side<0?m.rust:m.pole,0,Math.PI/2,8);
-          for(let x=2;x<26;x+=3) add.cyl(.105,.08,add.center(x),height-.19,dz,m.metal,0,Math.PI/2,8);
+          for(let x=2;x<26;x+=3) {
+            add.cyl(.105,.08,add.center(x),height-.19,dz,m.metal,0,Math.PI/2,8);
+            add.box(.057,.16,.062,add.center(x),height-.08,dz,m.metal);
+          }
         }
         for(const x of [6,18]) {
           const cx=add.center(x);
           for(const side of [-1,1]) add.box(.033,.53,.033,cx+side*.91,height-.27,cz,m.metal);
           add.box(2.17,.42,.065,cx,height-.66,cz,m.pole);
-          for(const side of [-1,1]) sign("B3  /  " + "ABCD"[i] + "   " + (x===6?"→":"←"),"#26312e","#e3d6af",cx,height-.66,cz+side*.036,side===1?0:Math.PI,2.14,.39);
+          // Each sign identifies the row under it, with the same colour on both faces.
+          const colour = ["#23493b","#324568","#733321","#634f20"][i];
+          for(const side of [-1,1])
+            sign("B3 / SETOR " + "ABCD"[i],colour,"#efe4c6",cx,height-.66,cz+side*.036,side===1?0:Math.PI,2.14,.39);
         }
       }
     },
@@ -619,10 +660,17 @@ export function officeProp(add, x, z, roll, mats, side, height) {
   const piece = (w,h,d,u,y,v,m,rz=0) =>
     add.tilt(w,h,d,bx+side[1]*u+side[0]*v,y,bz-side[0]*u+side[1]*v,m,0,yaw,rz);
   if (roll < 0.18) {
-    // Cadeira de escritório tombada.
-    add.tilt(0.5, 0.08, 0.5, bx, 0.25, bz, mats.chair, 1.3, yaw, 0);
-    add.tilt(0.46, 0.5, 0.07, bx, 0.3, bz + side[1] * 0.1, mats.chair, 0.2, yaw, 1.4);
-    add.cyl(0.04, 0.45, bx + 0.2, 0.2, bz, mats.metal, 0, 1.4);
+    // Seat, back and five casters tied to one swivel column.
+    piece(.52,.09,.48,0,.47,0,mats.chair);
+    piece(.49,.41,.079,0,.81,-.205,mats.chair);
+    piece(.085,.39,.06,0,.6,-.19,mats.metal);
+    add.cyl(.046,.37,bx,.27,bz,mats.metal,0,0,7);
+    for(let i=0;i<5;i++) {
+      const a=i*2*Math.PI/5;
+      const px=bx+.276*Math.cos(a), pz=bz+.276*Math.sin(a);
+      add.limb([bx,.13,bz],[px,.071,pz],.032,.023,mats.metal);
+      add.cyl(.048,.061,px,.048,pz,mats.chair,0,0,6);
+    }
   } else if (roll < 0.34) {
     // Quatro gavetas, uma aberta com pastas suspensas.
     piece(.63,1.45,.55,0,.725,0,mats.cabinet);
@@ -662,9 +710,16 @@ export function officeProp(add, x, z, roll, mats, side, height) {
       for (const y of [.28,1.04,1.72]) piece(.04,.092,.045,dir*.484,y,.3,mats.metal);
     }
   } else if (roll < 0.54) {
-    // Placa amarela de piso molhado.
-    add.tilt(0.32, 0.6, 0.03, bx + side[0] * 0.4, 0.3, bz + side[1] * 0.4, mats.warning, 0.3, yaw, 0);
-    add.tilt(0.32, 0.6, 0.03, bx + side[0] * 0.55, 0.3, bz + side[1] * 0.55, mats.warning, -0.3, yaw, 0);
+    // Hinged caution sign. Both legs meet at the handle.
+    for (const dir of [-1,1]) {
+      const v = .48+dir*.088;
+      add.tilt(.32,.6,.03,bx+side[0]*v,.291,bz+side[1]*v,mats.warning,-dir*.3,yaw,0);
+      for (const h of [.136,.376])
+        piece(.22,.025,.022,0,h,.48+dir*(.198-.31*h),mats.chair);
+      piece(.029,.104,.034,0,.281,.48+dir*.107,mats.chair);
+      piece(.029,.029,.034,0,.192,.48+dir*.137,mats.chair);
+    }
+    piece(.21,.07,.055,0,.585,.48,mats.chair);
   } else if (roll < 0.66) {
     // Placa do forro caída e o buraco escuro no teto.
     add.tilt(0.6, 0.02, 0.6, bx + side[0] * 0.5, 0.02, bz + side[1] * 0.5, mats.tile, 0, yaw + 0.4, 0.05);
@@ -672,6 +727,7 @@ export function officeProp(add, x, z, roll, mats, side, height) {
   } else if (roll < 0.72) {
     // Bebedouro.
     add.tilt(0.4, 0.9, 0.35, bx, 0.45, bz, mats.metal, 0, yaw, 0);
+    add.cyl(.117,.075,bx,.925,bz,mats.chair,0,0,10);
     add.cyl(.153,.37,bx,1.125,bz,mats.waterJug,0,0,10);
     for(const h of [.97,1.05,1.22,1.29]) add.cyl(.164,.025,bx,h,bz,mats.waterJug,0,0,10);
     piece(.32,.32,.014,0,.62,.18,mats.chair);
@@ -763,12 +819,12 @@ export function pineTree(add, x, z, tall, random, mats, snowy, reach = 1, base =
 function bush(add, x, z, r, random, mats, snowy) {
   const m = snowy ? mats.needleSnow : mats.leafDark;
   const turn = random() * Math.PI;
-  for (let k = 0; k < 3; k++) add.card(r * 2.2, r * 1.6, x, r * 0.75, z, k ? m : mats.leaf, 0, 0, turn + (k * Math.PI) / 3);
+  for (let k = 0; k < 3; k++) add.card(r * 2.2, r * 1.6, x, r * 0.75, z, k || snowy ? m : mats.leaf, 0, 0, turn + (k * Math.PI) / 3);
 }
 
 // Mata fechada: o bloco de parede vira três ou quatro árvores e uma fileira de
 // arbustos que tapa as frestas. A colisão continua a mesma caixa do bloco.
-export function thicket(add, x, z, random, mats, style, edges) {
+export function thicket(add, x, z, random, mats, style, edges, clear = false) {
   const cx = add.center(x),
     cz = add.center(z),
     count = edges.length ? 3 : 1;
@@ -780,20 +836,21 @@ export function thicket(add, x, z, random, mats, style, edges) {
   const away = edges.reduce((a, [dx, dz]) => [a[0] - dx, a[1] - dz], [0, 0]);
   const pull = Math.hypot(away[0], away[1]) || 1;
   for (let k = 0; k < count; k++) {
-    const spread = tidy ? 1.2 : 2.4,
+    const spread = clear ? .68 : tidy ? 1.2 : 2.1,
       tx = cx + (random() - 0.5) * spread + (tidy ? (away[0] / pull) * 0.9 : 0),
       tz = cz + (random() - 0.5) * spread + (tidy ? (away[1] / pull) * 0.9 : 0),
       tall = 6.5 + random() * 4,
       roll = random();
-    if (snowy) roll < 0.85 ? pineTree(add, tx, tz, tall, random, mats, true) : deadTree(add, tx, tz, random, { deadwood: mats.ice }, tall * 0.8);
+    if (clear) pineTree(add,tx,tz,tall,random,mats,snowy,.43,.46);
+    else if (snowy) roll < 0.85 ? pineTree(add, tx, tz, tall, random, mats, true) : deadTree(add, tx, tz, random, { deadwood: mats.ice }, tall * 0.8);
     else if (tidy) roll < 0.8 ? broadTree(add, tx, tz, tall * 0.85, random, mats) : pineTree(add, tx, tz, tall, random, mats, false, 0.6, 0.42);
     else roll < 0.55 ? pineTree(add, tx, tz, tall, random, mats, false) : roll < 0.85 ? broadTree(add, tx, tz, tall * 0.8, random, mats) : deadTree(add, tx, tz, random, mats, tall * 0.8);
   }
   for (const [dx, dz] of edges)
     for (let k = -1; k <= 1; k++) {
       const along = k * 1.15 + (random() - 0.5) * 0.4;
-      const r = tidy ? 0.4 + random() * 0.2 : 0.6 + random() * 0.4,
-        out = tidy ? 1.8 - r * 1.1 : 1.45; // 1.8 = meio bloco (TILE 3.6)
+      const r = clear ? .39 : tidy ? 0.4 + random() * 0.2 : 0.6 + random() * 0.4,
+        out = tidy || clear ? 1.8 - r * 1.1 : 1.45; // 1.8 = meio bloco (TILE 3.6)
       bush(add, cx + dx * out + (dz ? along : 0), cz + dz * out + (dx ? along : 0), r, random, mats, snowy);
     }
 }
