@@ -1,4 +1,5 @@
 import { noteLandmark } from "./landmarks.js";
+import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
@@ -1059,6 +1060,10 @@ export function createWorld(host) {
     if (lockLight) lockLight.material.color.setHex(!poweredOn ? 0x100e0b : ready ? 0x67ff86 : 0xff4824);
     exitSign.material.color.setHex(ready && (poweredOn || !lockLight) ? 0xabff9c : 0xffffff);
   }
+  if (MAP.id === "nivel0") {
+    intake(add, { ...props, cabinet: mat(0x938c70, wear.steel) }, breaker,
+      text => mat(0xffffff,sign(text,"#21332e","#f4dc96",576)));
+  }
   for (const [material, list] of boxes) {
     if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
       lightProps(material, flash, direction, lampOrigin);
@@ -1067,36 +1072,6 @@ export function createWorld(host) {
   }
   const { enemy, pose } = createSlender();
   scene.add(enemy);
-  const shadowMap = canvasTexture(
-    64,
-    64,
-    (ctx, w, h) => {
-      const gradient = ctx.createRadialGradient(
-        w / 2,
-        h / 2,
-        0,
-        w / 2,
-        h / 2,
-        w / 2,
-      );
-      gradient.addColorStop(0, "rgba(12,12,7,.65)");
-      gradient.addColorStop(1, "rgba(12,12,7,0)");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, w, h);
-    },
-    false,
-  );
-  const shadow = new T.Mesh(
-    new T.PlaneGeometry(1.3, 0.85),
-    new T.MeshBasicMaterial({
-      map: shadowMap,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.012;
-  enemy.add(shadow);
   // Only the blizzard uses falling points. Other maps keep their own
   // ground litter and leaves without a camera-relative particle veil.
   let flakes = null;

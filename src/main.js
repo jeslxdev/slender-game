@@ -2,6 +2,7 @@ import { interactionPoints, chooseTarget, exitAction, focusTime } from "./intera
 import { controller } from "./gamepad.js";
 import { haunting, pressure } from "./haunting.js";
 import "./style.css";
+import { inspectModels } from "./models.js";
 import "./signal-loss.css";
 import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
@@ -50,6 +51,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const shapes = {
+  models: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>',
   volume:
     '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
@@ -241,6 +243,14 @@ const controls = isTouch()
       ["Lanterna", "F"],
       ["Pausar", "Esc / P"],
     ];
+$("models").onclick = () => {
+  show("models", "Personagens", '<div id="model-view"></div>', [["Voltar ao terminal", () => dialog.close()]]);
+  try {
+    inspectModels(dialog, $("model-view"));
+  } catch {
+    $("model-view").textContent = "Não foi possível abrir a visualização 3D neste navegador.";
+  }
+};
 $("show-controls").onclick = () =>
   show(
     "controls",

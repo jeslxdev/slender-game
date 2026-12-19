@@ -1,75 +1,26 @@
+import { sinews, tails, porcelain } from "./apparition.js";
+import { assembly } from "./details.js";
+import { form, footing, joint, legsFor, oval } from "./tailoring.js";
 import * as T from "three";
 
 // Rest curves in metres, relative to the roots on the back of the jacket.
 // The high pair arches over the shoulders; the low pair trails behind the hips.
 const dorsalCurves = [
-  [
-    [0, 0, 0],
-    [0.19, 0.2, -0.2],
-    [0.49, 0.61, -0.38],
-    [0.85, 0.77, -0.32],
-    [1.1, 0.64, -0.16],
-    [1.19, 0.42, 0.04],
-    [1.15, 0.3, 0.19],
-  ],
-  [
-    [0, 0, 0],
-    [0.24, 0.04, -0.27],
-    [0.58, 0.12, -0.49],
-    [0.92, 0.3, -0.39],
-    [1.21, 0.23, -0.22],
-    [1.35, -0.05, 0.07],
-    [1.43, -0.11, 0.2],
-  ],
-  [
-    [0, 0, 0],
-    [0.18, -0.12, -0.21],
-    [0.49, -0.34, -0.48],
-    [0.77, -0.52, -0.5],
-    [0.97, -0.48, -0.36],
-    [1.08, -0.28, -0.19],
-    [1.04, -0.14, -0.1],
-  ],
+  [[0,0,0],[.22,.16,-.22],[.33,.52,-.3],[.59,.81,-.28],[.92,.92,-.18],
+    [1.18,.8,.06],[1.19,.59,.27],[1.05,.49,.4],[.99,.59,.49]],
+  [[0,0,0],[.31,.07,-.27],[.64,.32,-.54],[.93,.28,-.36],[1.19,.05,-.19],
+    [1.43,-.15,.06],[1.67,-.04,.14],[1.76,.23,.07],[1.68,.35,.02]],
+  [[0,0,0],[.23,-.11,-.25],[.59,-.44,-.58],[.69,-.9,-.4],[.93,-1.21,-.08],
+    [1.22,-1.18,.19],[1.35,-.93,.35],[1.26,-.71,.46],[1.14,-.68,.55]],
 ];
 
-function dorsalArm(side, tier, material) {
-  const curve = new T.CatmullRomCurve3(
-    dorsalCurves[tier].map(
-      ([x, y, z]) => new T.Vector3(side * x, y * (side < 0 ? 0.91 : 1), z),
-    ),
-  );
-  const rings = 32,
-    sides = 9,
-    joints = 6;
-  const geometry = new T.TubeGeometry(curve, rings, 1, sides, false);
-  const positions = geometry.attributes.position;
-  const indices = [],
-    weights = [];
-  const point = new T.Vector3(),
-    normal = new T.Vector3();
-  for (let ring = 0; ring <= rings; ring++) {
-    const t = ring / rings;
-    curve.getPointAt(t, point);
-    const radius = 0.006 + (0.084 - tier * 0.008) * Math.pow(1 - t, 0.76);
-    const bone = Math.min(joints - 1, Math.floor(t * joints)),
-      mix = t * joints - bone;
-    for (let j = 0; j <= sides; j++) {
-      const v = ring * (sides + 1) + j;
-      normal
-        .fromBufferAttribute(geometry.attributes.normal, v)
-        .multiplyScalar(radius);
-      positions.setXYZ(
-        v,
-        point.x + normal.x,
-        point.y + normal.y,
-        point.z + normal.z,
-      );
-      indices.push(bone, bone + 1, 0, 0);
-      weights.push(1 - mix, mix, 0, 0);
-    }
-  }
-  geometry.setAttribute("skinIndex", new T.Uint16BufferAttribute(indices, 4));
-  geometry.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+function dorsalArm(side,tier,material) {
+  const curve = new T.CatmullRomCurve3(dorsalCurves[tier].map(([x,y,z],i) => {
+    const skew = side < 0 ? i/8 : 0;
+    return new T.Vector3(side*x*(1-.11*skew), y+skew*[-.46,.36,.43][tier], z+.17*skew);
+  }));
+  const joints=6;
+  const geometry=sinews(curve,tier,side,joints);
   const mesh = new T.SkinnedMesh(geometry, material),
     bones = [];
   let previous = new T.Vector3();
@@ -84,7 +35,7 @@ function dorsalArm(side, tier, material) {
   mesh.bind(new T.Skeleton(bones));
   mesh.position.set(side * 0.13, 1.99 - tier * 0.21, -0.1);
   // Keep the moving tips inside the culling volume.
-  mesh.boundingSphere = new T.Sphere(new T.Vector3(), 2);
+  mesh.boundingSphere = new T.Sphere(new T.Vector3(), 2.5);
   return {
     mesh, bones, side,
     seed: Math.floor(Math.random() * 0x7fffffff),
@@ -107,132 +58,106 @@ function drift(seed, t) {
 }
 
 export function createSlender() {
-  const g = new T.Group(),
-    suit = new T.MeshPhongMaterial({
-      color: 0x252629,
-      specular: 0x262523,
-      shininess: 18,
-    }),
-    face = new T.MeshBasicMaterial({ color: 0xb5b29c });
-  function joint(parent, x, y, z) {
-    const pivot = new T.Group();
-    pivot.position.set(x, y, z);
-    parent.add(pivot);
-    return pivot;
-  }
-  const limb = (a, b, r1, r2, mat = suit, parent = g) => {
-    const from = new T.Vector3(...a),
-      to = new T.Vector3(...b),
-      v = to.clone().sub(from);
-    const o = new T.Mesh(new T.CylinderGeometry(r2, r1, v.length(), 8), mat);
-    o.position.copy(from.add(to).multiplyScalar(0.5));
-    o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
-    parent.add(o);
-  };
-  const profile = [
-    [0.23, 1.08],
-    [0.235, 1.13],
-    [0.173, 1.47],
-    [0.188, 1.65],
-    [0.26, 1.9],
-    [0.295, 1.97],
-    [0.235, 2.015],
-    [0.091, 2.055],
+  const g = new T.Group();
+  footing(g);
+  const wool = 0x1c1c24, satin = 0x383843, ivory = 0xcecabb;
+  const coat = assembly();
+  const jacket = [
+    [1.073,.213,.134],[1.088,.224,.14],[1.185,.223,.145],
+    [1.35,.194,.129],[1.5,.169,.12],[1.61,.174,.124],
+    [1.72,.198,.135],[1.84,.239,.151],[1.93,.267,.156],
+    [1.978,.262,.147],[2.008,.206,.121],[2.042,.095,.089],
   ];
-  const jacket = new T.Mesh(
-    new T.LatheGeometry(
-      profile.map(([r, y]) => new T.Vector2(r, y)),
-      32,
-    ),
-    suit,
-  );
-  jacket.scale.z = 0.64;
-  g.add(jacket);
-  const shirt = new T.BufferGeometry();
-  shirt.setAttribute(
-    "position",
-    new T.Float32BufferAttribute(
-      [
-        -0.1, 2.025, 0.162, -0.074, 1.97, 0.191, 0, 1.66, 0.139, 0.074, 1.97,
-        0.191, 0.1, 2.025, 0.162,
-      ],
-      3,
-    ),
-  );
-  shirt.setIndex([0, 1, 3, 0, 3, 4, 1, 2, 3]);
-  g.add(
-    new T.Mesh(
-      shirt,
-      new T.MeshBasicMaterial({ color: 0xb1afa3, side: T.DoubleSide }),
-    ),
-  );
-  limb([0, 1.69, 0.147], [0, 1.975, 0.201], 0.02, 0.013);
-  limb([0, 1.975, 0.201], [0, 2.022, 0.171], 0.013, 0.024);
-  const lapel = new T.MeshPhongMaterial({
-    color: 0x3a3b3c,
-    side: T.DoubleSide,
-    shininess: 32,
-  });
+  coat.piece(form(jacket,32),wool,0,0,0);
+  // Cut the shirt, collar and lapels on the jacket instead of laying a
+  // flat triangle over the chest. Each pair describes the edges of a strip.
+  function panel(rows, color, offset, side=1) {
+    const points=[], indices=[];
+    for (const [y,a,b] of rows) {
+      const i=jacket.findIndex(r=>r[0]>=y);
+      const [y0,w0,d0]=jacket[i-1], [y1,w1,d1]=jacket[i];
+      const t=(y-y0)/(y1-y0);
+      const w=w0+t*(w1-w0), d=d0+t*(d1-d0);
+      const k=points.length/3;
+      for(let j=0;j<=6;j++){
+        const x=a+(b-a)*j/6;
+        points.push(side*x,y,d*Math.sqrt(Math.max(0,1-(x/w)**2))+offset);
+        if (j && k) {
+          const v=k+j;
+          if(side>0) indices.push(v-8,v-7,v-1,v-1,v-7,v);
+          else indices.push(v-8,v-1,v-7,v-1,v,v-7);
+        }
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(points,3));
+    geo.setAttribute("uv",new T.Float32BufferAttribute(new Float32Array(points.length/3*2),2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    coat.piece(geo,color,0,0,0);
+  }
+  panel([[1.63,-.006,.006],[1.72,-.037,.037],[1.84,-.065,.065],
+    [1.93,-.085,.085],[1.978,-.097,.097],[2.008,-.087,.087],[2.04,-.074,.074]],ivory,.004);
+  panel([[1.636,-.004,.004],[1.72,-.028,.028],[1.84,-.023,.023],
+    [1.93,-.016,.016],[1.978,-.014,.014],[1.985,-.016,.016]],0x8c181d,.009);
+  panel([[1.979,-.016,.016],[2.008,-.028,.028],[2.021,-.022,.022]],0x731317,.013);
+  coat.piece(form([[1.997,.097,.095],[2.05,.087,.085],[2.067,.078,.077]]),ivory,0,0,0);
+  coat.piece(form([[2.03,.07,.068],[2.128,.061,.062,0,.014],[2.16,.068,.07,0,.02]]),0x978f81,0,0,0);
+  for(const y of [1.55,1.436,1.322])
+    coat.piece(oval(.012,.012,.006),0x121216,.006,y,.128+Math.abs(1.5-y)*.03);
   const tendrilMaterial = new T.MeshPhongMaterial({
-    color: 0x222029,
-    specular: 0x645c60,
-    shininess: 48,
+    vertexColors: true, specular: 0x565365, shininess: 28,
   });
-  const tendrils = [];
-  const limbs = [];
-  for (const side of [-1, 1]) {
-    const fold = new T.BufferGeometry();
-    const corners = [
-      [0.105, 2.037, 0.115],
-      [0.23, 1.968, 0.094],
-      [0.155, 1.89, 0.15],
-      [0.186, 1.865, 0.134],
-      [0.018, 1.635, 0.139],
-      [0.091, 1.92, 0.165],
-    ];
-    fold.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(
-        corners.flatMap(([x, y, z]) => [side * x, y, z]),
-        3,
-      ),
-    );
-    fold.setIndex([0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4]);
-    fold.computeVertexNormals();
-    g.add(new T.Mesh(fold, lapel));
+  const tendrils = [], limbs = [];
+  const walk = legsFor(g,true);
+  for (const side of [-1,1]) {
+    panel([[1.55,.001,.009],[1.61,.002,.041],[1.72,.03,.093],[1.84,.058,.156],
+      [1.902,.072,.187],[1.93,.079,.132],[1.948,.084,.165],
+      [1.978,.09,.145],[2.008,.086,.116],[2.04,.07,.08]],satin,.009,side);
+    panel([[1.934,.053,.056],[1.978,.035,.076],[2.008,.022,.086],[2.04,.043,.072]],0xece7d7,.016,side);
+    panel([[1.298,.074,.174],[1.336,.073,.17]],0x34353b,.006,side);
     for (let tier = 0; tier < dorsalCurves.length; tier++) {
       const arm = dorsalArm(side, tier, tendrilMaterial);
       tendrils.push(arm);
       g.add(arm.mesh);
     }
-    const hip = joint(g, side * 0.13, 1.21, 0);
-    const knee = joint(hip, side * 0.035, -0.6, 0.016);
-    limb([0, 0, 0], [side * 0.035, -0.6, 0.016], 0.105, 0.068, suit, hip);
-    limb([0, 0, 0], [side * 0.03, -0.55, -0.016], 0.068, 0.047, suit, knee);
-    const foot = new T.Mesh(new T.SphereGeometry(1, 12, 8), suit);
-    foot.scale.set(0.072, 0.055, 0.14);
-    foot.position.set(side * 0.03, -0.55, 0.045);
-    knee.add(foot);
-    const shoulder = joint(g, side * 0.23, 1.99, 0);
-    limb([0, 0, 0], [side * 0.085, -0.54, -0.12], 0.092, 0.061, suit, shoulder);
-    limb(
-      [side * 0.085, -0.54, -0.12],
-      [-side * 0.15, -0.89, -0.21],
-      0.06,
-      0.04,
-      suit,
-      shoulder,
-    );
-    limb(
-      [-side * 0.15, -0.89, -0.21],
-      [-side * 0.26, -0.96, -0.22],
-      0.043,
-      0.022,
-      face,
-      shoulder,
-    );
-    limbs.push({ hip, knee, shoulder, side });
+    const shoulder = joint(g,"shoulder",side*.235,1.929,0);
+    const elbow = joint(shoulder,"elbow",side*.084,-.507,-.055);
+    const sleeve=assembly(), lower=assembly();
+    sleeve.piece(form([
+      [-.552,.032,.034,side*.084,-.055],[-.511,.062,.066,side*.084,-.055],
+      [-.469,.068,.071,side*.081,-.05],[-.435,.062,.063,side*.08,-.044],
+      [-.25,.074,.08,side*.053,-.021],[-.09,.084,.092,side*.031],
+      [.01,.089,.101,side*.018],[.058,.07,.077],[.074,.039,.048,-side*.024]
+    ]),wool,0,0,0);
+    lower.piece(form([[-.459,.048,.054],[-.446,.049,.054],
+      [-.195,.056,.066],[-.099,.066,.07],[-.071,.06,.065],
+      [-.046,.067,.071],[.004,.061,.064],[.042,.036,.04]]),wool,0,0,0);
+    lower.piece(form([[-.479,.041,.044],[-.451,.042,.046]]),ivory,0,0,0);
+    lower.piece(form([[-.607,.013,.043],[-.584,.024,.057],[-.543,.028,.056],
+      [-.49,.03,.038],[-.462,.033,.036]],12),0xb6af9f,0,0,0);
+    for (const [z,len] of [[-.041,.124],[-.014,.155],[.014,.168],[.042,.143]]) {
+      lower.piece(form([
+        [-.59-len,.003,.004,-side*.039,z*1.7-.013],
+        [-.582-len,.007,.008,-side*.034,z*1.7-.013],
+        [-.59-len*.72,.009,.009,-side*.014,z*1.55-.006],
+        [-.59-len*.44,.011,.01,-side*.005,z*1.33],
+        [-.59,.012,.013,0,z],[-.571,.012,.013,0,z]
+      ],8),0xbcb6a8,0,0,0);
+    }
+    lower.piece(form([[-.659,.004,.005,-side*.042,.086],[-.633,.011,.012,-side*.026,.089],
+      [-.582,.014,.018,-side*.019,.065],[-.541,.017,.021,-side*.008,.036]],9),0xbcb6a8,0,0,0);
+    shoulder.add(sleeve.finish());
+    const forearm=lower.finish();
+    forearm.scale.y=1.19;
+    elbow.add(forearm);
+    limbs.push({shoulder,elbow,side});
   }
+  const body=coat.finish();
+  body.name="jacket";
+  const hem = tails();
+  g.add(body,hem);
+
   // Taper the jaw and shade the blank face so its shape reads in close-up.
   const skull = new T.SphereGeometry(1, 64, 48);
   const vertices = skull.attributes.position;
@@ -241,37 +166,43 @@ export function createSlender() {
     const x = vertices.getX(i),
       y = vertices.getY(i),
       z = vertices.getZ(i);
-    const jaw = 1 - 0.43 * Math.max(0, -y);
+    const jaw = 1 - .38 * Math.max(0, .1-y);
     const bridge =
       Math.exp(-x * x * 34 - (y + 0.08) ** 2 * 10) * Math.max(0, z);
-    vertices.setXYZ(i, x * jaw, y, z * jaw + bridge * 0.085);
+    vertices.setXYZ(i, x * jaw, y, z * (z > 0 ? .98 : jaw) + bridge * .089 + .14 * Math.max(0,-y));
     // Shallow hollows beneath a taut, featureless surface. Vertex colours
     // retain the hard edges of the original low-resolution tape.
     const hollow = Math.exp(-((Math.abs(x)-.42)**2*12 + (y-.035)**2*35)) * Math.max(0,z);
     const crease = Math.exp(-((Math.abs(x)-.46+.23*y)**2*95 + (y+.44)**2*13));
     const grain = .026*Math.sin(93*x+3*Math.sin(17*y))*Math.cos(62*y+11*z);
-    vertices.setZ(i,vertices.getZ(i)-.066*hollow-.017*crease);
+    vertices.setZ(i,vertices.getZ(i)-.135*hollow-.036*crease+.011*Math.sin(69*x+6*y)*Math.max(0,-y)*z);
     const fold = Math.sin(47*x + 9*y + 4*Math.sin(7*y+2*x));
     const pleat = (1-fold*fold)*Math.max(0,-y)*.12;
-    const shade = Math.max(.025,.21+.42*z+.39*y-.46*x-.32*hollow-.18*crease+grain-pleat);
+    const shade = Math.max(.028,.3+.46*z+.33*y-.37*x-.54*hollow-.32*crease+grain-pleat);
     skin.push(shade * 0.86, shade * 0.81, shade * 0.69);
   }
   skull.setAttribute("color", new T.Float32BufferAttribute(skin, 3));
+  skull.computeVertexNormals();
   const head = new T.Mesh(
     skull,
-    new T.MeshBasicMaterial({ vertexColors: true }),
+    new T.MeshBasicMaterial({ vertexColors: true, map:porcelain() }),
   );
   head.name = "head";
-  head.position.y = 2.23;
-  head.scale.set(0.14, 0.22, 0.14);
+  head.position.set(0,2.246,.032);
+  head.scale.set(.122,.202,.151);
   g.add(head);
-  limb([0, 1.98, 0], [0, 2.11, 0], .067, .063, new T.MeshBasicMaterial({ color: 0x454843 }));
   function pose(phase, weight, time = 0, proximity = 0) {
-    for (const { hip, knee, shoulder, side } of limbs) {
-      const swing = Math.sin(phase) * side;
-      hip.rotation.x = -swing * 0.39 * weight;
-      knee.rotation.x = Math.max(0, -Math.cos(phase) * side) * 0.55 * weight;
-      shoulder.rotation.x = swing * 0.035 * weight;
+    walk(phase,weight);
+    hem.morphTargetInfluences[0] = .36 + .27*Math.sin(time*1.9) + .32*weight;
+    const tilt = .095 + Math.sin(time*.83)*(.06+.12*proximity);
+    head.rotation.set(.066+.13*proximity, .04*Math.sin(time*.49), tilt);
+    head.position.x = -.15*Math.sin(tilt);
+    for (const {shoulder,elbow,side} of limbs) {
+      const swing = Math.sin(phase)*side*weight;
+      shoulder.rotation.x = .32 + swing*.2 + .085*side;
+      shoulder.rotation.z = side*(.19+.06*proximity+.045*Math.sin(time+side));
+      elbow.rotation.x = -.59-.11*proximity-.065*Math.cos(phase)*weight*side;
+      elbow.rotation.z = -side*.245;
     }
     for (const { bones, side, seed, rate } of tendrils) {
       const clock = time * rate;

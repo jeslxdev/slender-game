@@ -1174,3 +1174,29 @@ body.playing {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
 }
+
+#models { color: var(--gold); }
+dialog.models { width:min(850px,96vw); max-height:95dvh; }
+.models .dialog-box { padding:18px; }
+.models .dialog-box h2 { font-size:34px; margin:6px 0 10px; }
+.models #dialog-actions { margin-top:10px; }
+.model-stage {
+  height:clamp(180px,54dvh,550px);
+  background:radial-gradient(ellipse at 45% 43%,#93a09a 0%,#536160 58%,#232d2d 100%);
+  border:1px solid #777865;
+  overflow:hidden;
+}
+.model-stage canvas { width:100%; height:100%; cursor:grab; touch-action:none; display:block; }
+.model-stage canvas:active { cursor:grabbing; }
+.model-options,.model-tools { display:flex; gap:5px; flex-wrap:wrap; margin:9px 0; }
+.model-options button,.model-tools button {
+  flex:1 0 auto; min-height:36px; padding:5px 8px;
+  border:1px solid #535441; background:#25271f; font:12px var(--mono);
+}
+.model-options [aria-pressed="true"] { background:var(--gold); color:#15150f; }
+.model-tools [aria-label] { font:20px Arial,sans-serif; }
+@media(max-width:500px){
+  .models .dialog-box { padding:12px; }
+  .model-stage { height:46dvh; }
+  .model-options button,.model-tools button { padding:4px; font-size:11px; }
+}
