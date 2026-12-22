@@ -1,0 +1,31 @@
+name: Cenários no Blender
+on:
+  push:
+    branches: [modelagem/blender-cenarios]
+permissions:
+  contents: read
+jobs:
+  cenario:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preparar Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          blender -v
+      - name: Montar os cinco mapas
+        run: |
+          node art/layout.mjs > layout.json
+          blender -b -t 2 --factory-startup --python-exit-code 1 -P art/scenery.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Slender-Blender
+          path: Slender-Cenarios.blend
+          if-no-files-found: error
