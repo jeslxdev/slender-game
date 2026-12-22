@@ -45,6 +45,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Slender-Site
+          path: dist/
+          if-no-files-found: error
       - run: npm run offline
       - uses: actions/upload-artifact@v6
         with:
