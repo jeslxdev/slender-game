@@ -49,4 +49,4 @@ if __name__ == "__main__":
     if bpy.context.scene.name != "Oficina":
         raise RuntimeError("Selecione a cena Oficina antes de salvar o arquivo.")
     write_meshes({name:bpy.data.collections[name] for name in
-                  ("exaustor","coletor","tronco","estacao","letreiro")})
+                  ("exaustor","coletor","tronco","estacao","letreiro","eletrocalha","galho","transformador")})

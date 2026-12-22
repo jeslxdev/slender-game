@@ -330,6 +330,53 @@ for pts in [[(-.42,3.8),(-1.39,2.46),(-1.37,2.33),(-.068,2.33)],
     for depth,r,col in [(.344,.151,"782820"),(.482,.093,"ffcf7a")]:
         tube("Neon",[(x,y,depth) for x,y in pts],r,col,8)
 
+# Overhead modules leave the full lane and at least 2.35 m of headroom clear.
+start("eletrocalha",(-5,0,5))
+for side in (-1,1):
+    box("Longarina",(0,2.795,side*.229),(3.59,.128,.044),iron)
+    box("Dobra",(0,2.85,side*.212),(3.588,.021,.07),zinc)
+    for x in (-1.4,1.4):
+        rod((x,2.717,side*.261),(x,3.149,side*.261),.019,zinc,5)
+        box("Parafuso",(x,2.74,side*.26),(.07,.059,.066),brass)
+for x in (-1.4,1.4):
+    box("Suporte",(x,2.748,0),(.087,.049,.571),zinc)
+for j in range(13):
+    box("Travessa",((j-6)*.288,2.776,0),(.052,.032,.443),paint)
+for i,c in enumerate((black,"7b402d",black,red)):
+    rod((-1.795,2.849,i*.1-.15),(1.795,2.849,i*.1-.15),.048,c,7)
+for i in range(2):
+    tube("Cabo solto",[(-1.05,2.812,.204),(-.77,2.735,.322),(-.39,2.521+i*.092,.411),
+        (.074,2.439+i*.12,.435),(.501,2.493+i*.14,.416),(.938,2.791,.223)],.021,black if i==0 else red,5)
+
+start("galho",(0,0,5))
+tube("Copa partida",[(-2.45,2.45,-.1),(-1.75,3.07,.1),(-.64,3.45,.09),(.29,3.38,.14),
+        (1.43,3.87,.37),(2.47,4.43,.27)],[.259,.219,.187,.143,.101,.021],"3a3026",7)
+for x,y,d in [(-1.51,3.16,1),(-.48,3.42,-1),(.74,3.57,1),(1.41,3.9,-1)]:
+    tube("Forquilha",[(x,y,.15),(x+d*.24,y+.56,-.17),(x+d*.65,y+.71,-.36),(x+d*.84,y+1.24,-.42)],
+        [.106,.074,.043,.005],"433628",5)
+    rod((x+d*.26,y+.55,-.188),(x+d*.16,y+1.17,-.421),.024,"362d29",4)
+for k in range(3):
+    x = -.853+k*.14
+    tube("Fita rasgada",[(x,3.51,.16),(x+.013,3.123,.26),(x-.088,2.934,.14),(x-.071,2.64+.093*k,.203)],
+         [.055,.045,.038,.016],red if k!=1 else ivory,3)
+
+start("transformador",(5,0,5))
+for y in (4.285,5.667):
+    box("Cruzeta",(0,y,0),(.149,.129,2.317),"514739")
+    for sign_ in (-1,1):
+        rod((0,y-.532,0),(0,y,sign_*.83),.031,iron,5)
+        for j in range(3):
+            h=y+.076+j*.058
+            rod((0,h,sign_*.93),(0,h+.045,sign_*.93),.095-j*.009,paint,7)
+rod((.421,4.362,0),(.421,5.234,0),.312,paint,12)
+for h in (4.39,4.55,5.04,5.26):
+    rod((.421,h,0),(.421,h+.045,0),.343,iron,12)
+for s in (-1,1):
+    box("Suporte",(.33,4.33,s*.212),(.821,.11,.085),iron)
+    rod((.42,5.29,s*.16),(.42,5.473,s*.16),.052,ivory)
+    tube("Retorno",[(.42,5.473,s*.16),(.36,5.662,s*.26),(.23,5.91,s*.6),(0,5.91,s*.93)],.023,black,5)
+box("Aviso",(.421,4.81,.312),(.24,.22,.015),"c4a52f",0,.785)
+
 for level in data["maps"]:
     for item in level["items"]:
         instance(scenes[level["id"]],item["model"],item["x"],item["y"],item["z"],item["yaw"],item["scale"])
@@ -369,7 +416,7 @@ for screen in bpy.data.screens:
             space = area.spaces.active
             space.shading.color_type = "MATERIAL"
             space.shading.show_cavity = True
-            space.region_3d.view_distance = 16
+            space.region_3d.view_distance = 21
             space.region_3d.view_location = (0,1.9,2.35)
             space.region_3d.view_rotation = Matrix.Rotation(math.radians(73), 3, 'X').to_quaternion()
 bpy.ops.wm.save_as_mainfile(filepath=str(Path("Slender-Cenarios.blend").resolve()), compress=True)

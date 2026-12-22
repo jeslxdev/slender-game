@@ -1,3 +1,4 @@
+import { roadLights } from "./roadside.js";
 import { MAP } from "./maps.js";
 import { PLAN, TILE, PAGES, EXIT, SPAWN, free, center, furnished, breakerTile } from "./level.js";
 
@@ -10,6 +11,7 @@ export function sceneryPlan() {
   if (kind === "market") {
     // Across the front of the filling station canopy, facing the highway.
     items.push({ model: "letreiro", x: center(13), y: 5.55, z: 8*TILE+.54, yaw: Math.PI, scale: 1 });
+    for (const {x,z} of roadLights) items.push({model:"transformador",x,y:0,z,yaw:0,scale:1});
     return { items, solids, walls };
   }
   const wild = kind === "forest" || kind === "snow";
@@ -45,5 +47,24 @@ export function sceneryPlan() {
   }
   if (candidates.length) place(candidates[0]);
   candidates.sort((a,b) => a.score-b.score).forEach(place);
+  // Space overhead silhouettes along occupied corridors, avoiding objectives.
+  const spans = [];
+  const middle = [];
+  PLAN.forEach((row,z)=>[...row].forEach((cell,x)=>{
+    if(cell!=="." || furnished(x,z) || keep.some(([a,b])=>Math.abs(a-x)+Math.abs(b-z)<=1)) return;
+    if(kind==="office" && x>=7 && x<=11 && z>=11 && z<=15) return;
+    if(kind==="garage" && z%6===3) return;
+    const across = PLAN[z][x-1]==="#" && PLAN[z][x+1]==="#";
+    const along = PLAN[z-1]?.[x]==="#" && PLAN[z+1]?.[x]==="#";
+    if(wild && !across && !along) return;
+    middle.push({x,z,yaw:along?Math.PI/2:0,rank:(x*91+z*173+x*z*47)%311});
+  }));
+  for (const {x,z,yaw} of middle.sort((a,b)=>a.rank-b.rank)){
+    if(spans.length >= (wild?10:18)) break;
+    if(spans.some(([a,b])=>Math.hypot(a-x,b-z)<4)) continue;
+    spans.push([x,z]);
+    items.push({model:wild?"galho":"eletrocalha",x:center(x)+Math.sin(yaw)*.79,
+      y:0,z:center(z)+Math.cos(yaw)*.79,yaw,scale:1});
+  }
   return { items, solids, walls };
 }

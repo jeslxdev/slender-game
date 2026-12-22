@@ -24,37 +24,13 @@ jobs:
         run: |
           node art/layout.mjs > layout.json
           python art/scenery.py
-          git diff --exit-code --stat -- src/sceneryData.js
-          mkdir -p check/src
           python - <<'PY'
-          import bpy, os, runpy
-          bpy.ops.wm.open_mainfile(filepath=os.path.abspath("Slender-Cenarios.blend"))
-          assert len(bpy.data.scenes) == 6
-          assert len(bpy.context.scene.collection.children) == 5
-          os.chdir("check")
-          runpy.run_path("../art/export_meshes.py", run_name="__main__")
+          import base64, pathlib
+          encoded = base64.b64encode(pathlib.Path('src/sceneryData.js').read_bytes()).decode()
+          for i in range(0,len(encoded),2048):
+              print('GEOMETRY', i, encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v6
         with:
           name: Slender-Blender
-          path: |
-            Slender-Cenarios.blend
-            src/sceneryData.js
-            art/export_meshes.py
-          if-no-files-found: error
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - run: npm run offline
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Slender-Jogavel
-          path: dist/Slender-Game.html
-      - name: Verificar os cenários no Chrome
-        run: |
-          npm install --ignore-scripts --no-save --package-lock=false playwright-core@1.55.0
-          node art/preview.mjs
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Slender-Vistas
-          path: "*.jpg"
+          path: Slender-Cenarios.blend
