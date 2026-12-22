@@ -1,3 +1,5 @@
+import { sceneryPlan } from "./sceneryPlan.js";
+import { installScenery } from "./scenery.js";
 import { noteLandmark } from "./landmarks.js";
 import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
@@ -10,7 +12,7 @@ import * as T from "three";
 import { createTapePass } from "./tape.js";
 import { addScenery, adaptiveScale, pixelRatio } from "./rendering.js";
 import {
-  PLAN, furniture, furnished,
+  PLAN, furniture, furnished, breakerTile,
   TILE,
   HEIGHT,
   PAGES,
@@ -297,6 +299,8 @@ export function createWorld(host) {
   const special = theme ? [] : ["8,15", "9,13", "8,10", "20,4", "4,19"];
   // Materiais dos adereços low-poly dos mapas novos.
   const wear = propTextures(canvasTexture, rng, MAP.id === "garagem");
+  const scenery = sceneryPlan();
+  installScenery(push, scenery.items, wear);
   const props = {
     headlamp: mat(0xf1ebd4, wear.light),
     tail: mat(0xac2119, wear.light),
@@ -453,6 +457,8 @@ export function createWorld(host) {
         }
         // The exit structure (or patrol car) owns this entire collision cell.
         if (x === wallX && z === wallZ) return;
+        // Blender ensembles own their solid tile, without a second tree or prop.
+        if (scenery.solids.has(x+","+z)) return;
         const clear = reserved.has(x+","+z) ||
           (theme.natural && Math.abs(x-wallX)<=1 && Math.abs(z-wallZ)<=1);
         if (v === "#" && theme.natural) {
@@ -937,19 +943,7 @@ export function createWorld(host) {
   })();
   // Quadro elétrico: numa parede a meia distância do início, longe das páginas.
   const breaker = (() => {
-    const pick = rng(389),
-      options = [];
-    PLAN.forEach((row, z) =>
-      [...row].forEach((v, x) => {
-        const d = Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]);
-        if (v !== "." || furnished(x,z) || d < 5 || d > 10) return;
-        if (PAGES.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 2)) return;
-        if (!mountPoint(x, z).partition) options.push([x, z]);
-      }),
-    );
-    const [x, z] = options.length
-      ? options[Math.floor(pick() * options.length)]
-      : SPAWN;
+    const [x, z] = breakerTile();
     const p = mountPoint(x, z);
     const box = new T.Group();
     const cabinet = new T.Mesh(new T.BoxGeometry(0.62, 0.86, 0.14), mat(0x838577, wear.steel));
@@ -1062,7 +1056,7 @@ export function createWorld(host) {
   }
   if (MAP.id === "nivel0") {
     intake(add, { ...props, cabinet: mat(0x938c70, wear.steel) }, breaker,
-      text => mat(0xffffff,sign(text,"#21332e","#f4dc96",576)));
+      text => mat(0xffffff,sign(text,"#21332e","#f4dc96",576)), scenery.walls);
   }
   for (const [material, list] of boxes) {
     if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)

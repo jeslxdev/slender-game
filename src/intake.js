@@ -3,7 +3,7 @@ import { PLAN, TILE, HEIGHT, center, PAGES, EXIT, furnished } from "./level.js";
 
 // Shallow details are fitted to existing solids. Nothing in the walking
 // lanes needs an invisible collider or changes a route through the level.
-export function intake(add, m, breaker, label) {
+export function intake(add, m, breaker, label, occupied = new Set()) {
   const mid = center(8);
   const gate = 14*TILE + .08;
   const half = TILE*.5;
@@ -60,6 +60,7 @@ export function intake(add, m, breaker, label) {
     const id=31*x+17*z;
     for (const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
       if(PLAN[z+dz]?.[x+dx]!=="#") continue;
+      if (occupied.has([x,z,dx,dz].join(","))) continue;
       const wx=center(x)+dx*half, wz=center(z)+dz*half;
       if(Math.hypot(wx-breaker.x,wz-breaker.z)<.5) continue;
       const wall=wallSpace(add,{x:wx,z:wz,yaw:Math.atan2(-dx,-dz)});

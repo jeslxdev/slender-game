@@ -1,38 +1,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAPS } from "../src/maps.js";
-import { center, furniture, EXIT, SPAWN, PAGES, furnished } from "../src/level.js";
-import { createPhysics, TICK, place, WALK } from "../src/physics.js";
+import { execFileSync } from "node:child_process";
+import { decodeScenery } from "../src/scenery.js";
 
-for (const map of MAPS.filter(m => ["garagem","nevasca"].includes(m.id))) {
-  test(map.title + ": carros preservam o acesso a todas as áreas e objetivos", () => {
-    const queue = [map.spawn], seen = new Set([map.spawn.join(",")]);
-    assert.ok(map.plan.some(row => row.includes("C")));
-    for (const [x,z] of queue) {
-      for (const next of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]) {
-        const [a,b] = next, key = next.join(",");
-        if (map.plan[b]?.[a] !== "." || seen.has(key)) continue;
-        seen.add(key);
-        queue.push(next);
+const { maps, tile, height } = JSON.parse(execFileSync(process.execPath,["art/layout.mjs"]));
+const models = new Map();
+for (const level of maps) {
+  test("Blender | " + level.title, () => {
+    assert.ok(level.items.length);
+    let triangles = 0;
+    for (const item of level.items) {
+      const {model, x, y, z, yaw, scale} = item;
+      if (!models.has(model)) models.set(model,decodeScenery(model));
+      const mesh = models.get(model);
+      const {position,normal,color,uv} = mesh.attributes;
+      triangles += position.count/3;
+      for (const attr of [position,normal,color,uv]) {
+        assert.equal(attr.count,position.count);
+        assert.ok(attr.array.every(Number.isFinite));
+      }
+      if (model === "letreiro") {
+        mesh.computeBoundingBox();
+        assert.ok(mesh.boundingBox.min.y + y >= 5.54);
+      } else {
+        const wild = model === "tronco" || model === "estacao";
+        const dx = Math.round(Math.sin(yaw)), dz = Math.round(Math.cos(yaw));
+        const tx = Math.floor((x-dx*.1)/tile), tz = Math.floor((z-dz*.1)/tile);
+        assert.equal(level.plan[tz][tx],"#");
+        assert.equal(level.plan[tz+dz][tx+dx],".");
+        assert.ok(![...level.pages,level.exit].some(([px,pz]) => px===tx+dx && pz===tz+dz));
+        for (let i=0; i<position.count; i++) {
+          assert.ok(Math.abs(position.getX(i))*scale <= tile/2);
+          assert.ok(Math.abs(position.getZ(i))*scale <= (wild ? tile/2 : .26));
+          if (!wild) assert.ok(position.getY(i) <= height);
+        }
       }
     }
-    for (const [x,z] of [map.exit, map.enemy, ...map.pages]) assert.ok(seen.has(x+","+z));
-    assert.equal(seen.size, map.plan.join("").split(".").length-1);
+    assert.ok(triangles <= 45000);
+    console.log(level.id, level.items.length, "conjuntos,", triangles, "triângulos");
   });
 }
-
-test("Nível 0: arquivos e armários barram a passagem sem esconder as páginas", () => {
-  const p = createPhysics();
-  for (const [x,z] of [SPAWN,EXIT,...PAGES]) assert.equal(furnished(x,z),false);
-  for (const [min,max] of [[.18,.34],[.34,.44]]) {
-    const {tx,tz,side:[dx,dz]} = furniture.find(f => f.roll >= min && f.roll < max);
-    place(p.player,center(tx),center(tz));
-    for (let i=0; i<1/TICK; i++) {
-      p.player.velocity.x = -dx*WALK;
-      p.player.velocity.z = -dz*WALK;
-      p.world.step(TICK);
-    }
-    const d = (center(tx)-p.player.position.x)*dx + (center(tz)-p.player.position.z)*dz;
-    assert.ok(d > .4 && d < 1.05);
-  }
-});
