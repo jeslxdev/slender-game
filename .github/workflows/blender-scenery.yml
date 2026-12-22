@@ -9,13 +9,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Preparar Blender
@@ -25,26 +25,36 @@ jobs:
           node art/layout.mjs > layout.json
           python art/scenery.py
           git diff --exit-code --stat -- src/sceneryData.js
-      - uses: actions/upload-artifact@v4
+          mkdir -p check/src
+          python - <<'PY'
+          import bpy, os, runpy
+          bpy.ops.wm.open_mainfile(filepath=os.path.abspath("Slender-Cenarios.blend"))
+          assert len(bpy.data.scenes) == 6
+          assert len(bpy.context.scene.collection.children) == 5
+          os.chdir("check")
+          runpy.run_path("../art/export_meshes.py", run_name="__main__")
+          PY
+      - uses: actions/upload-artifact@v6
         with:
           name: Slender-Blender
           path: |
             Slender-Cenarios.blend
             src/sceneryData.js
+            art/export_meshes.py
           if-no-files-found: error
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: npm run offline
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Slender-Jogavel
           path: dist/Slender-Game.html
       - name: Verificar os cenários no Chrome
         run: |
           npm install --ignore-scripts --no-save --package-lock=false playwright-core@1.55.0
-          PREVIEW_LOG=1 node art/preview.mjs
-      - uses: actions/upload-artifact@v4
+          node art/preview.mjs
+      - uses: actions/upload-artifact@v6
         with:
           name: Slender-Vistas
           path: "*.jpg"

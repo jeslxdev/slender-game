@@ -56,3 +56,28 @@ A renderização agrupa os objetos estáticos por material e setor. Navegadores 
 ## Áudio
 
 A respiração de cansaço usa uma gravação de AbuNijmeh após exercício, distribuída sob CC0. O arquivo acompanha o jogo. [Heavy_Breathing.wav no Freesound](https://freesound.org/people/AbuNijmeh/sounds/319103/)
+
+## Cenários no Blender
+
+O jogo já inclui as malhas em `src/sceneryData.js`. O navegador descompacta apenas as peças usadas pelo mapa atual. A posição das peças vem de `src/sceneryPlan.js`, tanto no jogo quanto no Blender.
+
+Em `Slender-Cenarios.blend`, a cena **Oficina** reúne as peças editáveis. As outras cinco cenas mostram instâncias nas plantas de referência. Selecione uma cena no canto superior direito e pressione Home para enquadrar a planta. Os blocos da planta representam colisões. O jogo acrescenta as demais árvores, o mobiliário, os personagens e a iluminação em tempo de execução.
+
+Para levar alterações manuais ao jogo, mantenha as peças nas coleções originais em **Oficina**, com um material por face e nomes de material em hexadecimal RGB de seis dígitos. Salve com essa cena ativa e exporte a partir da raiz do projeto.
+
+```sh
+blender -b Slender-Cenarios.blend --python-exit-code 1 -P art/export_meshes.py
+npm test
+npm run offline
+```
+
+Para reconstruir as malhas e o arquivo editável a partir do código, use Node.js 24 e o Blender 4.3.0 na raiz do projeto. Salve alterações manuais no Blender com outro nome antes de executar a geração.
+
+```sh
+node art/layout.mjs > layout.json
+blender -b --factory-startup --python-exit-code 1 -P art/scenery.py
+npm test
+npm run offline
+```
+
+A geração também funciona com Python 3.11 e o módulo `bpy==4.3.0`, como no fluxo de validação. Para manter mudanças na próxima geração, altere `art/scenery.py`. A escala é de um metro por unidade. O exportador converte Z vertical do Blender para Y vertical no jogo e guarda uma paleta por modelo.

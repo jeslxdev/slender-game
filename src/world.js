@@ -23,7 +23,7 @@ import {
   SPAWN,
 } from "./level.js";
 import { MAP } from "./maps.js";
-import { THEMES, officeProp, thicket, parkedCar } from "./themes.js";
+import { THEMES, officeProp, thicket, bush, parkedCar } from "./themes.js";
 import { pageTexture } from "./pages.js";
 import { bloodTrails } from "./blood.js";
 import { wallMarks, floorLitter } from "./dread.js";
@@ -458,7 +458,22 @@ export function createWorld(host) {
         // The exit structure (or patrol car) owns this entire collision cell.
         if (x === wallX && z === wallZ) return;
         // Blender ensembles own their solid tile, without a second tree or prop.
-        if (scenery.solids.has(x+","+z)) return;
+        if (scenery.solids.has(x+","+z)) {
+          if (theme.natural) {
+            // Keep the edge of the solid tile legible under roots and snow.
+            const edgeRandom = rng(x*1091+z*413);
+            for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              if (!free(x+dx,z+dz)) continue;
+              for (const shift of [-1.16,0,1.16]) {
+                const px = center(x)+1.36*dx+shift*dz;
+                const pz = center(z)+1.36*dz+shift*dx;
+                if (theme.snow) add.blob(.5,px,.052,pz,props.snowCap,1.65);
+                else bush(add,px,pz,.34+.1*edgeRandom(),edgeRandom,props,false);
+              }
+            }
+          }
+          return;
+        }
         const clear = reserved.has(x+","+z) ||
           (theme.natural && Math.abs(x-wallX)<=1 && Math.abs(z-wallZ)<=1);
         if (v === "#" && theme.natural) {

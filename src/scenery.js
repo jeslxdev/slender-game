@@ -9,8 +9,17 @@ export function decodeScenery(name) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const vertices = view.getUint16(0, true), triangles = view.getUint16(2, true);
   let cursor = 5;
-  const palette = Array.from({length:bytes[4]}, () =>
-    new T.Color((bytes[cursor++] << 16) | (bytes[cursor++] << 8) | bytes[cursor++]));
+  const palette = Array.from({length:bytes[4]}, () => {
+    const code = (bytes[cursor++] << 16) | (bytes[cursor++] << 8) | bytes[cursor++];
+    const color = new T.Color(code);
+    // Boost only the enamel sign's lit tubes, trims and individual bulbs.
+    // The common power and fog uniforms still apply, without another light.
+    if (name === "letreiro") {
+      if (code === 0xffcf7a || code === 0xffa442) color.multiplyScalar(5.8);
+      if (code === 0xebe1bd) color.multiplyScalar(2);
+    }
+    return color;
+  });
   const base = cursor;
   cursor += vertices*6;
   if (cursor + triangles*7 !== bytes.length) throw new Error("Malha inválida: " + name);

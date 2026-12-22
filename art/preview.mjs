@@ -22,7 +22,7 @@ try {
       const world = createWorld(document.body);
       world.enemy.visible = false;
       const {x,y,z,yaw,model} = items[0];
-      const [distance,aim] = {estacao:[5.1,3.3],tronco:[3.5,1.45],letreiro:[13,2.5],
+      const [distance,aim] = {estacao:[6.2,3.62],tronco:[3.5,1.45],letreiro:[13,2.5],
         coletor:[2.9,1.6],exaustor:[2.9,1.55]}[model];
       const cam = world.camera;
       cam.position.set(x+distance*Math.sin(yaw),1.64,z+distance*Math.cos(yaw));
@@ -37,11 +37,7 @@ try {
     console.log("STAGE",id,info);
     assert.equal(info[1],8);
     assert.equal(info[2],0);
-    const jpg = await page.screenshot({path:id+".jpg",type:"jpeg",quality:86});
-    if (process.env.PREVIEW_LOG) {
-      const encoded = jpg.toString("base64");
-      for (let k=0;k<encoded.length;k+=4096) console.log("VIEW",id,k,encoded.slice(k,k+4096));
-    }
+    await page.screenshot({path:id+".jpg",type:"jpeg",quality:91});
     await page.close();
   }
   const game = await browser.newPage();

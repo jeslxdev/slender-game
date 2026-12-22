@@ -811,7 +811,7 @@ export function pineTree(add, x, z, tall, random, mats, snowy, reach = 1, base =
   add.card(0.9, 1.6, x, tall + 0.3, z, needle, 0, 0, Math.PI / 2);
 }
 
-function bush(add, x, z, r, random, mats, snowy) {
+export function bush(add, x, z, r, random, mats, snowy) {
   const m = snowy ? mats.needleSnow : mats.leafDark;
   const turn = random() * Math.PI;
   for (let k = 0; k < 3; k++) add.card(r * 2.2, r * 1.6, x, r * 0.75, z, k || snowy ? m : mats.leaf, 0, 0, turn + (k * Math.PI) / 3);
