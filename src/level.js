@@ -99,3 +99,20 @@ if (MAP.id === "nivel0") {
   }));
 }
 export const furnished = (x,z) => furniture.some(f => f.tx === x && f.tz === z);
+
+// Shared by the game and Blender so both reserve the same wall.
+export function breakerTile() {
+  const pick = rng(389),
+    options = [];
+  PLAN.forEach((row, z) =>
+    [...row].forEach((v, x) => {
+      const d = Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]);
+      if (v !== "." || furnished(x,z) || d < 5 || d > 10) return;
+      if (PAGES.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 2)) return;
+      if (!mountPoint(x, z).partition) options.push([x, z]);
+    }),
+  );
+  return options.length
+    ? options[Math.floor(pick() * options.length)]
+    : SPAWN;
+}

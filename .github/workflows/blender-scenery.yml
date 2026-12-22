@@ -15,17 +15,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Preparar Blender
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender
-          blender -v
+        run: python -m pip install --disable-pip-version-check -q bpy==4.3.0 "numpy<2"
       - name: Montar os cinco mapas
         run: |
           node art/layout.mjs > layout.json
-          blender -b -t 2 --factory-startup --python-exit-code 1 -P art/scenery.py
+          python art/scenery.py
+          python - <<'PY'
+          import base64, pathlib
+          encoded = base64.b64encode(pathlib.Path('src/sceneryData.js').read_bytes()).decode()
+          for i in range(0,len(encoded),2048):
+              print('GEOMETRY', i, encoded[i:i+2048])
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Slender-Blender
-          path: Slender-Cenarios.blend
+          path: |
+            Slender-Cenarios.blend
+            src/sceneryData.js
           if-no-files-found: error
