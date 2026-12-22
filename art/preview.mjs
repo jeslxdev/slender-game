@@ -10,7 +10,7 @@ const browser = await chromium.launch({channel:"chrome",args:["--enable-unsafe-s
 const errors = [];
 try {
   for (const {id} of MAPS) {
-    const page = await browser.newPage({viewport:{width:800,height:480},reducedMotion:"reduce"});
+    const page = await browser.newPage({viewport:{width:800,height:480},reducedMotion:"no-preference"});
     page.on("pageerror",e=>errors.push(e.message));
     page.on("console",m=>{ if (m.type()==="error" && /shader|THREE|WebGL/i.test(m.text())) errors.push(m.text()); });
     await page.route("**/view.html*", r=>r.fulfill({contentType:"text/html",body:'<body style="margin:0"></body>'}));

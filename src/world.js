@@ -1,5 +1,6 @@
+import { powerLines, motes } from "./air.js";
 import { sceneryPlan } from "./sceneryPlan.js";
-import { installScenery } from "./scenery.js";
+import { installScenery, motors } from "./scenery.js";
 import { noteLandmark } from "./landmarks.js";
 import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
@@ -300,7 +301,7 @@ export function createWorld(host) {
   // Materiais dos adereços low-poly dos mapas novos.
   const wear = propTextures(canvasTexture, rng, MAP.id === "garagem");
   const scenery = sceneryPlan();
-  installScenery(push, scenery.items, wear);
+  const machinery = installScenery(push, scenery.items, wear);
   const props = {
     headlamp: mat(0xf1ebd4, wear.light),
     tail: mat(0xac2119, wear.light),
@@ -692,6 +693,7 @@ export function createWorld(host) {
   function placeSign(text, bg, fg, x, y, z, yaw, w, h) {
     panel(w, h, x, y, z, yaw, mat(0xbfbdb5,sign(text,bg,fg,384)));
   }
+  if(kind==="market")powerLines(add,props.tire);
   theme?.special?.(add, PLAN, props, HEIGHT, placeSign);
   // Atendente do mercado: magro, pálido, boné, atrás do balcão. A cabeça
   // acompanha o jogador com atraso e às vezes vira de uma vez.
@@ -1079,6 +1081,8 @@ export function createWorld(host) {
     powered.push(material);
     addScenery(scene, material, list, multiDraw);
   }
+  const rotate = ["garage","office","snow"].includes(kind) ? motors(machinery) : null;
+  const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,direction,rng,kind==="forest");
   const { enemy, pose } = createSlender();
   scene.add(enemy);
   // Only the blizzard uses falling points. Other maps keep their own
@@ -1206,6 +1210,8 @@ export function createWorld(host) {
       dt = Math.min(0.05, (now - natureClock) / 1000);
     natureClock = now;
     flicker(dt);
+    rotate?.(dt,kind==="snow",poweredOn,reducedMotion.matches);
+    dust?.(dt,reducedMotion.matches);
     const t = now / 1000;
     tickWind(t);
     const eye = camera.position,

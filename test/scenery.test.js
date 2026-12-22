@@ -19,7 +19,11 @@ for (const level of maps) {
         assert.equal(attr.count,position.count);
         assert.ok(attr.array.every(Number.isFinite));
       }
-      if (model === "letreiro") {
+      if (["galho","eletrocalha","transformador"].includes(model)) {
+        mesh.computeBoundingBox();
+        assert.ok(mesh.boundingBox.min.y > 2.1);
+        if (model==="eletrocalha") assert.ok(mesh.boundingBox.max.y <= height);
+      } else if (model === "letreiro") {
         mesh.computeBoundingBox();
         assert.ok(mesh.boundingBox.min.y + y >= 5.54);
       } else {
@@ -40,3 +44,16 @@ for (const level of maps) {
     console.log(level.id, level.items.length, "conjuntos,", triangles, "triângulos");
   });
 }
+
+test("Rotor não arrasta a carcaça nem rasga os triângulos",()=>{
+  for (const [model,sign] of [["exaustor",1],["estacao",-1]]){
+    const {rotor}=decodeScenery(model).attributes;
+    let moving=0;
+    for(let i=0;i<rotor.count;i+=3){
+      assert.equal(rotor.getW(i),rotor.getW(i+1));
+      assert.equal(rotor.getW(i),rotor.getW(i+2));
+      if(rotor.getW(i)===sign)moving++;
+    }
+    assert.ok(moving>20 && moving<rotor.count/4);
+  }
+});

@@ -1,0 +1,20 @@
+name: Conferir a publicação
+on:
+  push:
+    branches: [main]
+    paths: [index.html, art/live.mjs]
+permissions:
+  contents: read
+jobs:
+  conferir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save --package-lock=false playwright-core@1.55.0
+      - run: node art/live.mjs https://slender.feilen.tech/ limiar-routes-2
