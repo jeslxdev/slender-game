@@ -465,8 +465,8 @@ function start(seed) {
     graphicsError();
     return;
   }
-  // Em grupo a semente chega do servidor; sozinho, cada partida sorteia a sua.
-  world.arrange(layout(net.active ? seed ?? null : Math.floor(Math.random() * 2 ** 32)));
+  const draw = net.active && Number.isFinite(seed) ? seed : Math.floor(Math.random() * 2 ** 32);
+  world.arrange(layout(draw));
   const faceShelter = MAP.theme.kind === "forest" || MAP.theme.kind === "snow";
   session = {
     physics: createPhysics(),
@@ -532,6 +532,9 @@ function start(seed) {
   world.batteries.forEach((b) => (b.visible = true));
   if (HIGHWAY) roadside ||= createRoadside();
   session.points = interactionPoints(world, roadside);
+  // O servidor marca a hora para cada jogador, com até alguns milissegundos de
+  // diferença. Vale a semente do anfitrião para todos.
+  if (net.active && net.host) net.send({ k: "seed", seed: draw });
   closeShop();
   reader.close();
   errandsHud();
@@ -1232,6 +1235,9 @@ function remoteMessage(from, data) {
     peerList().update(from, index, info?.name || "Jogador", data);
     if (was && was.alive !== false && data.alive === false)
       note((info?.name || "Um jogador") + " foi pego.", 4);
+  } else if (data.k === "seed" && from === net.room?.host && Number.isFinite(data.seed)) {
+    world.arrange(layout(data.seed));
+    s.points = interactionPoints(world, roadside);
   } else if (data.k === "w" && !net.host) {
     s.netEnemy = data;
     s.level = levelOf(data.d);
