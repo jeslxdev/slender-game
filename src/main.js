@@ -322,17 +322,29 @@ try {
 // Câmera viva no menu: respira, segue o ponteiro e mexe a figura. Para se o
 // aparelho não der conta, com o jogo aberto ou com movimento reduzido.
 const gaze = { x: 0, y: 0, tx: 0, ty: 0 };
+let beat = 0;
+// Sem placa de vídeo cada quadro leva segundos: fica a imagem parada.
+function softwareOnly() {
+  const gl = world.renderer.getContext(),
+    info = gl.getExtension("WEBGL_debug_renderer_info");
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(
+    gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+}
 function watch() {
   if (!world || mode !== "menu") return;
-  if (reducedMotion.matches) return world.preview();
-  let before = 0,
-    shown = 0,
+  if (reducedMotion.matches || softwareOnly()) {
+    world.preview();
+    return world.render();
+  }
+  let shown = 0,
     slow = 0;
+  beat = 0;
   requestAnimationFrame(function frame(t) {
     if (mode !== "menu") return;
-    const ms = t - before;
-    before = t;
-    slow = ms > 90 && ms < 1000 ? slow + 1 : Math.max(0, slow - 0.2);
+    const ms = beat ? t - beat : 0;
+    beat = t;
+    slow = ms > 90 ? slow + Math.min(ms, 400) / 90 : Math.max(0, slow - 0.2);
     if (slow > 12) return;
     requestAnimationFrame(frame);
     if (t - shown < 30 || $("terminal").hidden || document.hidden) return;
@@ -343,6 +355,8 @@ function watch() {
     world.render();
   });
 }
+// A pausa de uma aba escondida não conta como lentidão.
+document.addEventListener("visibilitychange", () => (beat = 0));
 addEventListener("pointermove", (e) => {
   if (mode !== "menu" || e.pointerType === "touch") return;
   gaze.tx = (e.clientX / innerWidth) * 2 - 1;
