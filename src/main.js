@@ -1,6 +1,10 @@
 import { interactionPoints, chooseTarget, exitAction, focusTime } from "./interaction.js";
 import { controller } from "./gamepad.js";
-import { haunting, pressure } from "./haunting.js";
+import { haunting } from "./haunting.js";
+import { chaseRules, batteryDrain, addRecord, LEVELS, levelOf } from "./rules.js";
+import { settings, change, levelPicker, rangeRows } from "./settings.js";
+import { createReader } from "./reader.js";
+import { layout } from "./sites.js";
 import "./style.css";
 import "./menu.css";
 import { inspectModels } from "./models.js";
@@ -70,6 +74,8 @@ const shapes = {
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   keyboard:
     '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/>',
+  options:
+    '<path d="M4 7h9m5 0h2M4 17h3m5 0h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/>',
   signal: '<path d="M3 19v-3m5 3v-7m5 7V8m5 11V4" stroke-width="3"/>',
   pause: '<path d="M8 5v14m8-14v14" stroke-width="3"/>',
   run: '<circle cx="15" cy="4" r="2"/><path d="m6 11 4-4 4 1 3 5h4m-8-5-3 6 4 3v5m-4-9-4 7H2"/>',
@@ -109,6 +115,10 @@ const recovered = (id) => {
 };
 const found = recovered(MAP.id);
 const sound = soundSystem();
+sound.volume(settings.volume / 100);
+// Melhor fuga em cada mapa e dificuldade, só em partidas individuais.
+let records = read("limiar.recordes", {});
+const clock = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t) % 60).padStart(2, "0");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let audible = read("limiar.audio", true) !== false;
 let mode = "menu",
@@ -124,6 +134,7 @@ const keys = new Set(),
   viewport = $("viewport"),
   game = $("game"),
   dialog = $("dialog");
+const reader = createReader(game);
 const isTouch = () => matchMedia("(pointer:coarse)").matches;
 function setSound() {
   sound.set(audible);
@@ -199,7 +210,9 @@ function mapCards() {
       b.style.setProperty("--cover", 'url("' + COVERS[m.id] + '")');
       b.setAttribute("aria-pressed", String(m.id === MAP.id));
       name.textContent = m.title;
-      pages.textContent = total + "/8 páginas";
+      const best = records?.[m.id]?.[settings.level];
+      pages.textContent = total + "/8 páginas" + (Number.isFinite(best) ? " • " + clock(best) : "");
+      if (Number.isFinite(best)) pages.title = "Fuga mais rápida em " + LEVELS[settings.level].name;
       b.append(name, pages);
       b.disabled = net.active;
       b.onclick = () => tune(m.id);
@@ -215,7 +228,7 @@ $("map-title").textContent = MAP.title;
 $("map-blurb").textContent = MAP.blurb;
 if (location.protocol === "file:") $("coop-open").hidden = true;
 else setupLobby();
-net.onStart = () => start();
+net.onStart = (seed) => start(seed);
 net.onLeft = () => {
   if (session?.coop && (mode === "playing" || mode === "paused"))
     note("Conexão com a sala perdida. Continuando sozinho.", 5);
@@ -293,9 +306,42 @@ $("show-controls").onclick = () =>
       .join(""),
     [["Entendido", () => dialog.close()]],
   );
+// Volume, brilho e sensibilidade. A partir da pausa, volta para a pausa.
+function options(back = () => dialog.close()) {
+  show("options", "Opções", '<div id="ranges"></div>', [["Pronto", back]]);
+  leaveOptions = back;
+  const light = document.createElement("div");
+  light.className = "light-test";
+  light.innerHTML = "<i></i><i></i><i></i><span>O primeiro quadrado deve quase sumir no fundo.</span>";
+  const shades = () => [.045, .1, .2].forEach((v, i) => {
+    const c = Math.round(255 * v ** (100 / settings.light));
+    light.children[i].style.background = "rgb(" + c + "," + c + "," + c + ")";
+  });
+  rangeRows($("ranges"), (key) => {
+    if (key === "volume") sound.volume(settings.volume / 100);
+    if (key === "light") {
+      shades();
+      world?.renderTape.brightness(settings.light / 100);
+    }
+  });
+  shades();
+  $("ranges").append(light);
+}
+let leaveOptions = null;
+$("show-options").onclick = () => options();
+const markLevel = levelPicker($("level"), (id) => {
+  change("level", id);
+  markLevel();
+  mapCards();
+});
+markLevel();
 function closeDialog() {
-  if (dialogKind === "pause") resume();
-  else if (dialogKind !== "result") dialog.close();
+  if (dialogKind === "options") leaveOptions();
+  else if (dialogKind === "pause" && mode === "paused") resume();
+  else if (dialogKind === "pause") {
+    dialog.close();
+    lock();
+  } else if (dialogKind !== "result") dialog.close();
 }
 $("close").onclick = closeDialog;
 dialog.addEventListener("cancel", (e) => {
@@ -303,7 +349,10 @@ dialog.addEventListener("cancel", (e) => {
   closeDialog();
 });
 function getWorld() {
-  if (!world) world = createWorld(viewport);
+  if (!world) {
+    world = createWorld(viewport);
+    world.renderTape.brightness(settings.light / 100);
+  }
   return world;
 }
 function graphicsError() {
@@ -408,7 +457,7 @@ function counter() {
   const n = session.pages.size;
   $("page-count").textContent = String(n).padStart(2, "0") + " / 08 PÁGINAS";
 }
-function start() {
+function start(seed) {
   if (dialog.open) dialog.close();
   try {
     getWorld();
@@ -416,6 +465,8 @@ function start() {
     graphicsError();
     return;
   }
+  // Em grupo a semente chega do servidor; sozinho, cada partida sorteia a sua.
+  world.arrange(layout(net.active ? seed ?? null : Math.floor(Math.random() * 2 ** 32)));
   const faceShelter = MAP.theme.kind === "forest" || MAP.theme.kind === "snow";
   session = {
     physics: createPhysics(),
@@ -456,6 +507,7 @@ function start() {
     grace: 0,
     // Modo em grupo: quem é o anfitrião simula o Slender e as quedas de luz.
     coop: net.active,
+    grouped: net.active,
     dead: false,
     remote: new Map(),
     netClock: 0,
@@ -465,8 +517,12 @@ function start() {
     hunter: net.active && net.room.mode === "hunter" && net.host,
     jump: 10,
     hudClock: 0,
+    level: levelOf(settings.level),
   };
-  if (session.hunted) session.hunt = true;
+  if (session.hunted) {
+    session.hunt = true;
+    session.level = "normal";
+  }
   if (session.hunter) {
     session.dead = true;
     session.light = false;
@@ -477,6 +533,7 @@ function start() {
   if (HIGHWAY) roadside ||= createRoadside();
   session.points = interactionPoints(world, roadside);
   closeShop();
+  reader.close();
   errandsHud();
   world.setPower(true);
   lampLabel();
@@ -519,6 +576,17 @@ function pause() {
     clearInput();
     unlock();
     if (dialog.open) return;
+    groupMenu();
+    return;
+  }
+  mode = "paused";
+  cancelAnimationFrame(raf);
+  clearInput();
+  unlock();
+  sound.level(false);
+  pauseMenu();
+}
+function groupMenu() {
     show(
       "pause",
       "Partida em grupo",
@@ -531,6 +599,7 @@ function pause() {
             lock();
           },
         ],
+        ["Opções", () => options(groupMenu)],
         [
           "Sair da sala",
           () => {
@@ -540,21 +609,19 @@ function pause() {
         ],
       ],
     );
-    return;
-  }
-  mode = "paused";
-  cancelAnimationFrame(raf);
-  clearInput();
-  unlock();
-  sound.level(false);
+}
+function pauseMenu() {
   show(
     "pause",
     "Gravação pausada",
     "<p>" +
       session.pages.size +
-      " de 8 páginas recuperadas nesta exploração.</p>",
+      " de 8 páginas recuperadas nesta exploração. Dificuldade: " +
+      LEVELS[session.level].name.toLowerCase() +
+      ".</p>",
     [
       ["Continuar exploração", resume],
+      ["Opções", () => options(pauseMenu)],
       ["Encerrar e voltar ao início", menu],
     ],
   );
@@ -573,6 +640,7 @@ function menu() {
     trackEnd("abandoned", session.pages.size, session.time);
   if (session?.coop) backToLobby();
   if (peers) peers.clear();
+  reader.close();
   mode = "menu";
   cancelAnimationFrame(raf);
   unlock();
@@ -640,17 +708,30 @@ function finish(win, reason = "", lastFrame = null) {
     return;
   }
   mode = "ended";
+  reader.close();
   trackEnd(win ? "escaped" : "captured", session.pages.size, session.time);
   cancelAnimationFrame(raf);
   unlock();
   sound.level(false);
   clearInput();
+  const name = LEVELS[session.level].name;
+  let best = records?.[MAP.id]?.[session.level], fresh = false;
+  // Quem continuou sozinho depois de perder a sala não disputa o recorde.
+  if (win && !session.grouped) {
+    ({ records, best, fresh } = addRecord(records, MAP.id, session.level, session.time));
+    if (fresh) save("limiar.recordes", records);
+  }
+  const record = Number.isFinite(best)
+    ? '<div class="keyrow' + (fresh ? " fresh" : "") + '">' +
+      (fresh ? "Novo recorde" : "Fuga mais rápida") + " (" + name.toLowerCase() + ")<kbd>" + stamp(best) + "</kbd></div>"
+    : "";
   show(
     "result",
     win ? "Saída encontrada" : "Sinal perdido",
     lastFrame ?
       '<div class="tape-id">' + MAP.title + ' &nbsp; / &nbsp; ' + stamp(session.time) + '</div>' +
-      '<div class="lost-pages">' + String(session.pages.size).padStart(2,"0") + ' / 08 PÁGINAS</div>'
+      '<div class="lost-pages">' + String(session.pages.size).padStart(2,"0") + ' / 08 PÁGINAS' +
+      (Number.isFinite(best) ? ' &nbsp; / &nbsp; RECORDE ' + stamp(best) : '') + '</div>'
     : "<p>" +
       (win
         ? HIGHWAY ? "Você fugiu na viatura." : "Você abriu a saída e escapou. Gravação concluída em " + MAP.title + "."
@@ -659,7 +740,7 @@ function finish(win, reason = "", lastFrame = null) {
       session.pages.size +
       ' / 8</kbd></div><div class="keyrow">Tempo de exploração<kbd>' +
       stamp(session.time) +
-      "</kbd></div>",
+      "</kbd></div>" + record,
     [
       [lastFrame ? "Tentar novamente" : "Nova exploração", start],
       ["Voltar ao início", menu],
@@ -677,8 +758,9 @@ document.addEventListener("pointerlockchange", () => {
 });
 function look(dx, dy) {
   const s = session;
-  s.yaw -= dx * 0.0026;
-  s.pitch = Math.max(-1.42, Math.min(1.15, s.pitch - dy * 0.0024));
+  const k = settings.look / 100;
+  s.yaw -= dx * 0.0026 * k;
+  s.pitch = Math.max(-1.42, Math.min(1.15, s.pitch - dy * 0.0024 * k));
 }
 let drag = null,
   stickId = null;
@@ -737,7 +819,6 @@ $("touch-run").onpointerdown = (e) => {
   e.currentTarget.setPointerCapture(e.pointerId);
 };
 $("touch-run").onlostpointercapture = () => (touch.run = false);
-const DRAIN = 1 / 150;
 // Painel de tarefas da rodovia e a loja do atendente.
 function errandsHud() {
   let box = $("errands");
@@ -812,7 +893,8 @@ function light() {
 }
 $("touch-light").onclick = light;
 document.addEventListener("keydown", (e) => {
-  if (mode !== "playing") return;
+  // Em grupo a partida continua com um menu aberto: as teclas são do menu.
+  if (mode !== "playing" || dialog.open) return;
   if (
     [
       "Tab",
@@ -868,16 +950,22 @@ function relocate(prey = quarry()) {
   s.enemyGait = 0;
   s.path = [];
   s.gaze = 0;
-  s.grace = s.haunt ? pressure(s.pages.size).grace : 2.5;
+  s.grace = rulesOf(s).grace;
+}
+const rulesOf = (s) => chaseRules(s.pages.size, !!s.haunt, s.level);
+// Um som na posição do Slender, abafado se houver parede no meio.
+function from(x, z, y = 1.4) {
+  const s = session;
+  return { x, y, z, muffled: !s.physics.clearSight(s.x, s.z, x, z) };
 }
 function repelTime(s) {
   if (s.hunted) return 1.4;
-  return s.haunt ? pressure(s.pages.size).repel : 1.1 + s.pages.size * .08;
+  return rulesOf(s).repel;
 }
 function chase(dt) {
   const s = session;
   if (!s.hunt) return;
-  const difficulty = s.haunt ? pressure(s.pages.size) : null;
+  const rules = rulesOf(s);
   const prey = quarry();
   if (!prey) return;
   const e = world.enemy,
@@ -908,16 +996,16 @@ function chase(dt) {
   s.grace = Math.max(0, s.grace - dt);
   // Fora de vista ele vai atrás: reaparece mais perto, cada vez mais cedo.
   s.stalk = !inSight && d > 10 ? s.stalk + dt : 0;
-  if (s.stalk > (difficulty?.stalk ?? 24 - s.pages.size * 2) * (s.power ? 1 : 0.6)) {
+  if (s.stalk > rules.stalk * (s.power ? 1 : 0.6)) {
     s.stalk = 0;
     relocate();
     s.grace = 1.2;
-    sound.effect("rush");
+    sound.effect("rush", .31, from(s.enemyX, s.enemyZ));
   }
   // Com mais páginas é preciso iluminar o rosto por mais tempo.
-  if (s.gaze >= (difficulty?.repel ?? repelTime(s))) {
+  if (s.gaze >= repelTime(s)) {
+    sound.effect("rush", .31, from(s.enemyX, s.enemyZ));
     relocate();
-    sound.effect("rush");
     note("A figura recuou.", 2);
   } else if (d < 0.75 && s.grace <= 0 && inSight && prey.id !== "me") {
     s.remote.get(prey.id).alive = false;
@@ -947,7 +1035,7 @@ function chase(dt) {
         tz = wz - s.enemyZ;
       const scale = Math.min(
         1 / dt,
-        (difficulty?.speed ?? 1.3 + s.pages.size * 0.27) / Math.max(0.001, Math.hypot(tx, tz)),
+        rules.speed / Math.max(0.001, Math.hypot(tx, tz)),
       );
       targetVX = tx * scale;
       targetVZ = tz * scale;
@@ -962,6 +1050,7 @@ function captured() {
   if (mode === "captured" || mode === "ended") return;
   const s = session;
   mode = "captured";
+  reader.close();
   cancelAnimationFrame(raf);
   clearInput();
   unlock();
@@ -1021,7 +1110,7 @@ function netTick(dt) {
     alive: !s.dead,
   });
   if (net.host) {
-    net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size, gaze: s.gaze });
+    net.send({ k: "w", x: s.enemyX, z: s.enemyZ, hunt: s.hunt, pages: s.pages.size, gaze: s.gaze, d: s.level });
     const alive = !s.dead || [...s.remote.values()].some((p) => p.alive !== false);
     if (!alive && s.time > 3 && s.remote.size) {
       net.send({ k: "lost" });
@@ -1143,7 +1232,10 @@ function remoteMessage(from, data) {
     peerList().update(from, index, info?.name || "Jogador", data);
     if (was && was.alive !== false && data.alive === false)
       note((info?.name || "Um jogador") + " foi pego.", 4);
-  } else if (data.k === "w" && !net.host) s.netEnemy = data;
+  } else if (data.k === "w" && !net.host) {
+    s.netEnemy = data;
+    s.level = levelOf(data.d);
+  }
   else if (data.k === "page") collectPage(data.id, false, info?.name);
   else if (data.k === "bat") {
     s.batteries.add(data.i);
@@ -1183,7 +1275,7 @@ function interact() {
   if (mode !== "playing" || session.dead) return;
   targeting();
   const s = session;
-  if (near === null) return;
+  if (near === null) return putAway();
   if (near === "breaker") {
     // Três puxões na alavanca para religar.
     s.repair = Math.min(1, s.repair + 0.34);
@@ -1259,6 +1351,11 @@ function interact() {
   }
   collectPage(near, true);
 }
+function putAway() {
+  if (!reader.open) return;
+  reader.close();
+  sound.effect("paper", .14);
+}
 function collectPage(id, mine, who) {
   const s = session;
   if (s.pages.has(id)) return;
@@ -1273,9 +1370,13 @@ function collectPage(id, mine, who) {
   counter();
   sound.effect("paper");
   if (s.pages.size === 2 && s.nextOutage === Infinity) s.nextOutage = s.time + 8;
+  if (mine) {
+    const key = pad.active ? "[A]" : isTouch() ? "" : "[E]";
+    reader.show(world.notes[id].material.map.image, PAGES[id], s.time, key && key + " guardar");
+  }
   if (!mine) note((who || "Alguém") + " recuperou uma página.", 3);
-  if (s.haunt && pressure(s.pages.size).harmless) {
-    if (mine) note("Página recuperada • " + PAGES[id][2], 3);
+  if (rulesOf(s).harmless) {
+    // Sem perseguição ainda: a página na mão já diz tudo.
   } else if (!s.hunt) {
     world.enemy.visible = false;
     s.hunt = true;
@@ -1284,7 +1385,7 @@ function collectPage(id, mine, who) {
       "Página recuperada. Se a figura se aproximar, ilumine o rosto dela.",
       6,
     );
-  } else
+  } else if (!mine || s.pages.size === 8)
     note(
       s.pages.size === 8
         ? HIGHWAY
@@ -1310,7 +1411,7 @@ function update(dt) {
   }
   if (s.light) {
     const before = Math.ceil(s.battery * 100);
-    s.battery = Math.max(0, s.battery - dt * DRAIN);
+    s.battery = Math.max(0, s.battery - dt * batteryDrain(s.level));
     if (s.battery <= 0) {
       s.light = false;
       note("As pilhas acabaram.", 3);
@@ -1402,8 +1503,7 @@ function update(dt) {
     const distance = Math.hypot(dx, dz);
     if (distance < 16) {
       const clear = s.physics.clearSight(s.x, s.z, s.enemyX, s.enemyZ);
-      const pan = (Math.cos(s.yaw) * dx - Math.sin(s.yaw) * dz) / Math.max(.1, distance);
-      sound.step(surfaceAt(s.enemyX, s.enemyZ), (1 - distance / 16) * (clear ? 1.65 : .47), pan, true);
+      sound.step(surfaceAt(s.enemyX, s.enemyZ), (1 - distance / 16) * (clear ? 1.65 : .8), { x: s.enemyX, z: s.enemyZ, muffled: !clear }, true);
     }
   }
   s.enemyGait +=
@@ -1459,6 +1559,7 @@ function draw(alpha) {
     -sway * 0.25,
     "YXZ",
   );
+  sound.listen(x, eye, z, s.yaw);
   world.enemy.position.set(
     interpolate(enemy.previousPosition.x, s.enemyX),
     interpolate(enemy.previousPosition.y, enemy.position.y) - enemy.height / 2,
@@ -1527,6 +1628,7 @@ function draw(alpha) {
     noticeUntil = 0;
   }
   targeting();
+  reader.update(s.time, s.interference);
   const echo = s.haunt?.(s, world, sound) ?? 0;
   const glimpse = s.haunt && !s.hunt && world.enemy.visible;
   const noise = Math.max(s.interference, glimpse ? 0.19 : 0, echo * 0.1);
@@ -1561,8 +1663,15 @@ function pollController() {
       dialog.scrollBy(0, hit[12] ? -120 : 120);
       return;
     }
-    const root = dialog.open ? $("dialog-actions") : document;
-    const buttons = [...root.querySelectorAll("button:enabled")].filter(b => b.getClientRects().length);
+    const tuning = dialog.open && dialogKind === "options";
+    if (tuning && (hit[14] || hit[15]) && document.activeElement?.type === "range") {
+      const input = document.activeElement;
+      hit[14] ? input.stepDown() : input.stepUp();
+      input.dispatchEvent(new Event("input"));
+      return;
+    }
+    const root = tuning ? dialog : dialog.open ? $("dialog-actions") : document;
+    const buttons = [...root.querySelectorAll(tuning ? "input,#dialog-actions button" : "button:enabled")].filter(b => b.getClientRects().length);
     const current = buttons.includes(document.activeElement) ? document.activeElement :
       dialog.open ? buttons[0] : $("start");
     const step = hit[12] || hit[14] ? -1 : hit[13] || hit[15] ? 1 : 0;

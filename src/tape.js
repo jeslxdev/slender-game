@@ -13,6 +13,7 @@ export function createTapePass(renderer, renderWorld) {
     echo: { value: 0 },
     proximity: { value: 0 },
     aspect: { value: 1 },
+    light: { value: 1 },
   };
   const material = new T.ShaderMaterial({
     uniforms,
@@ -22,7 +23,7 @@ export function createTapePass(renderer, renderWorld) {
       void main(){ uvTape=uv; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader: `
       uniform sampler2D recording;
-      uniform float elapsed, reduced, captured, proximity, aspect, echo;
+      uniform float elapsed, reduced, captured, proximity, aspect, echo, light;
       varying vec2 uvTape;
       float noise(vec2 p) {
         vec3 q=fract(vec3(p.xyx)*.1031);
@@ -84,6 +85,7 @@ export function createTapePass(renderer, renderWorld) {
         vec2 edge = (uvTape - .5) * vec2(1.06, 1.);
         float falloff = smoothstep(.19, .68, length(edge));
         tape *= 1. - falloff * (.33 + .32 * proximity);
+        tape = pow(max(tape, vec3(0.)), vec3(1./light));
         float breakup=.56*proximity;
         gl_FragColor=vec4(mix(tape,vec3(.08+grain*.60)*scan,breakup),1.);
       }`,
@@ -91,7 +93,10 @@ export function createTapePass(renderer, renderWorld) {
   const screen = new T.Scene();
   screen.add(new T.Mesh(new T.PlaneGeometry(2, 2), material));
   const camera = new T.Camera();
-  return function renderTape(
+  // Brilho escolhido nas opções: clareia as sombras sem estourar as luzes.
+  renderTape.brightness = value => (uniforms.light.value = value);
+  return renderTape;
+  function renderTape(
     elapsed,
     reduced,
     captured = false,
@@ -110,5 +115,5 @@ export function createTapePass(renderer, renderWorld) {
     renderWorld();
     renderer.setRenderTarget(null);
     renderer.render(screen, camera);
-  };
+  }
 }

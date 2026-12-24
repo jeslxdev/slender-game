@@ -1,5 +1,6 @@
 import { woodland, landmarks } from "./highway.js";
 import { MAP } from "./maps.js";
+import { SITES } from "./sites.js";
 import { entrances, panelWidth, sedan, roadLights, stationSign } from "./roadside.js";
 import {
   Body,
@@ -16,7 +17,6 @@ import {
   PLAN, furniture,
   TILE,
   HEIGHT,
-  PAGES,
   SPAWN,
   ENEMY_START,
   center,
@@ -28,7 +28,7 @@ export const WALK = 2.65;
 export const SPRINT = 4.55;
 const scenery = 1,
   characters = 2;
-const boards = PAGES.map(([x, z]) => mountPoint(x, z)).filter(
+const boards = SITES.map(([x, z]) => mountPoint(x, z)).filter(
   (p) => p.partition,
 );
 

@@ -1,5 +1,6 @@
 import { wallSpace } from "./architecture.js";
-import { PLAN, TILE, HEIGHT, center, PAGES, EXIT, furnished } from "./level.js";
+import { PLAN, TILE, HEIGHT, center, EXIT, furnished } from "./level.js";
+import { SITES } from "./sites.js";
 
 // Shallow details are fitted to existing solids. Nothing in the walking
 // lanes needs an invisible collider or changes a route through the level.
@@ -7,7 +8,7 @@ export function intake(add, m, breaker, label, occupied = new Set()) {
   const mid = center(8);
   const gate = 14*TILE + .08;
   const half = TILE*.5;
-  const keepClear = new Set([EXIT,...PAGES].map(([x,z])=>x+","+z));
+  const keepClear = new Set([EXIT,...SITES].map(([x,z])=>x+","+z));
   const signs = new Map();
   function plate(text, x, y, z, yaw, w, h) {
     if (!signs.has(text)) signs.set(text,label(text));

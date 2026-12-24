@@ -88,7 +88,7 @@ function connect() {
         rooms = Array.isArray(msg.rooms) ? msg.rooms : [];
         renderList();
       } else if (msg.t === "error") status(msg.reason);
-      else if (msg.t === "start") net.onStart();
+      else if (msg.t === "start") net.onStart(msg.seed);
       else if (msg.t === "left") {
         net.peers.delete(msg.id);
         net.onMessage(msg.id, { k: "left" });
@@ -190,7 +190,7 @@ function render() {
   $("coop-mode-help").textContent =
     room.mode === "hunter"
       ? "O anfitrião controla o Slender. Os outros fogem, recolhem as páginas e usam as lanternas para atordoá-lo."
-      : "Todos juntos contra o Slender. Páginas, pilhas e energia são do grupo.";
+      : "Todos juntos contra o Slender. Páginas, pilhas e energia são do grupo. Vale a dificuldade escolhida pelo anfitrião.";
   $("coop-visibility-row").hidden = !net.host;
   $("coop-visibility").checked = room.public !== false;
   $("coop-start").hidden = !net.host;

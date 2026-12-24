@@ -2,7 +2,11 @@
 
 Jogo de terror em primeira pessoa para navegador, em português. Recupere oito páginas e encontre a saída no Nível 0, na Rodovia 47, na Floresta, na Nevasca ou na Garagem. Na Rodovia 47, procure dinheiro nos veículos, compre e encha o galão e abasteça a viatura. Nos outros mapas, se faltar energia, acione três vezes o quadro antes de sair.
 
-No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. Mantenha o facho da lanterna no rosto da figura até o círculo de foco se completar. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, principalmente com fones estéreo.
+No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. Mantenha o facho da lanterna no rosto da figura até o círculo de foco se completar. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, também atrás de você, principalmente com fones estéreo.
+
+As páginas e as pilhas mudam de lugar a cada partida. Cada mapa tem mais de vinte pontos possíveis e sorteia oito páginas com um percurso de tamanho parecido. No Nível 0, a primeira página fica sempre na triagem. Em grupo, todos recebem o mesmo sorteio e vale a dificuldade do anfitrião.
+
+Escolha **Fácil**, **Normal** ou **Difícil** no início. A dificuldade muda a velocidade do Slender, o tempo de luz para afastá-lo, o intervalo entre as aparições e a duração das pilhas. Em **Opções**, no início ou na pausa, ajuste a sensibilidade, o volume e o brilho. A fuga mais rápida de cada mapa e dificuldade fica guardada neste navegador, só em partidas individuais.
 
 ## Jogar localmente
 
@@ -27,6 +31,7 @@ Para testar salas locais, use `npm ci --prefix server` e `node server/rooms.mjs`
 | Olhar                            | Mouse ou setas esquerda e direita |
 | Correr                           | Segurar Shift                     |
 | Recolher página ou abrir a saída | E                                 |
+| Guardar a página que está na mão | E                                 |
 | Alternar lanterna                | F                                 |
 | Comprar na loja da Rodovia 47     | Teclas 1 a 4, toque ou direcional do controle |
 | Pausar                           | Esc ou P                          |
@@ -39,7 +44,7 @@ A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exp
 
 ## Desenvolvimento
 
-O cenário é renderizado com Three.js. O mapa, os pontos de coleta e a busca de caminhos estão em `src/level.js`. As texturas são geradas em `src/world.js`. O modelo e a animação dos seis tentáculos ficam em `src/slender.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`.
+O cenário é renderizado com Three.js. O mapa e a busca de caminhos estão em `src/level.js`, o sorteio das páginas e pilhas em `src/sites.js` e as regras de perseguição e dificuldade em `src/rules.js`. As texturas são geradas em `src/world.js`. O modelo e a animação dos seis tentáculos ficam em `src/slender.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`, com direção, paredes e eco em `src/space.js`.
 
 O movimento usa cannon-es em `src/physics.js`. A simulação roda a 90 passos por segundo, com interpolação da posição para a câmera. A distância percorrida controla os passos no carpete e o balanço da câmera. A preferência de movimento reduzido do sistema desativa esse balanço.
 

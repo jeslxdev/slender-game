@@ -2,6 +2,7 @@ import { powerLines, motes } from "./air.js";
 import { sceneryPlan } from "./sceneryPlan.js";
 import { installScenery, motors } from "./scenery.js";
 import { noteLandmark } from "./landmarks.js";
+import { SITES, layout } from "./sites.js";
 import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
@@ -491,7 +492,7 @@ export function createWorld(host) {
   if (theme) {
     const scatter = rng(977);
     // Leave room for mounted objects and the sight line from the trail.
-    const reserved = new Set(PAGES.map(([x,z]) => {
+    const reserved = new Set(SITES.map(([x,z]) => {
       const p = mountPoint(x,z);
       return [x-Math.round(Math.sin(p.yaw)),z-Math.round(Math.cos(p.yaw))].join(",");
     }));
@@ -907,7 +908,9 @@ export function createWorld(host) {
   const pin = new T.CylinderGeometry(.012, .009, .013, 8).rotateX(Math.PI/2);
   const pinHead = mat(0x99291b);
   const paperLight = { value: 1 };
-  const notes = PAGES.map(([x, z], i) => {
+  // Troncos, quadros e postes existem em todos os lugares possíveis. Os que não
+  // recebem uma folha ficam vazios: é preciso chegar perto para saber.
+  SITES.forEach(([x, z], i) => {
     const p = mountPoint(x, z);
     if (kind === "forest" && i !== 0 && i !== 7) trunkBehind(p);
     noteLandmark(add, p, kind, i, props, placeSign);
@@ -919,6 +922,8 @@ export function createWorld(host) {
         box(0.07, 0.045, 0.38, p.x + side * 0.38, 0.024, p.z - 0.05 * Math.cos(p.yaw), trim);
       }
     }
+  });
+  const notes = PAGES.map((_, i) => {
     const sheet = new T.Mesh(
       curledPage(i),
       new T.MeshBasicMaterial({
@@ -947,50 +952,33 @@ export function createWorld(host) {
     const tack = new T.Mesh(pin, pinHead);
     tack.position.set(0, .236, .009);
     sheet.add(tack);
-    sheet.position.set(p.x, 1.5, p.z);
-    sheet.rotation.y = p.yaw;
     scene.add(sheet);
-    sheet.rotateZ(((i % 3) - 1) * 0.045);
     return sheet;
   });
-  bloodTrails(scene, notes, kind, canvasTexture, rng);
-  // Pilhas sobressalentes: três pares escondidos, de preferência em becos
-  // sem saída, longe do início e das páginas.
-  const batteries = (() => {
-    const pick = rng(613),
-      taken = PAGES.map(([x, z]) => [x, z]).concat([SPAWN, EXIT]),
-      spots = [];
-    const tiles = [],
-      corners = [];
-    PLAN.forEach((row, z) =>
-      [...row].forEach((v, x) => {
-        if (v !== "." || furnished(x,z)) return;
-        const exits = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => free(x + dx, z + dz)).length;
-        (exits === 1 ? corners : tiles).push([x, z]);
-      }),
-    );
-    const far = ([x, z]) => Math.abs(x - SPAWN[0]) + Math.abs(z - SPAWN[1]) >= 8;
-    for (let tries = 0; spots.length < 3 && tries < 4000; tries++) {
-      const pool = tries < 2500 && corners.length ? corners : tiles;
-      const [x, z] = pool[Math.floor(pick() * pool.length)];
-      if (!far([x, z])) continue;
-      if (taken.some(([a, b]) => Math.abs(a - x) + Math.abs(b - z) < 5)) continue;
-      spots.push([x, z]);
-      taken.push([x, z]);
-    }
-    const pack = batteryPack();
-    return spots.map(([x, z]) => {
-      const group = pack.clone();
-      // Encostadas num canto do bloco, não no meio do caminho.
-      group.position.set(
-        center(x) + (pick() - 0.5) * TILE * 0.7,
-        0.02,
-        center(z) + (pick() - 0.5) * TILE * 0.7,
-      );
-      scene.add(group);
-      return group;
-    });
-  })();
+  // Pilhas sobressalentes: três pares escondidos.
+  const pack = batteryPack();
+  const batteries = Array.from({ length: 3 }, () => {
+    const group = pack.clone();
+    scene.add(group);
+    return group;
+  });
+  // Coloca no cenário as páginas e as pilhas sorteadas para a partida.
+  const placeNotes = pages => notes.forEach((sheet, i) => {
+    const p = mountPoint(...pages[i]);
+    sheet.position.set(p.x, 1.5, p.z);
+    // rotateZ trocaria yaw = 180° por um equivalente com y = 0, e o rastro de
+    // sangue, que lê rotation.y, cairia do outro lado da parede.
+    sheet.rotation.set(0, p.yaw, ((i % 3) - 1) * 0.045);
+  });
+  const home = layout();
+  placeNotes(home.pages);
+  const layTrails = bloodTrails(scene, notes, kind, canvasTexture, rng);
+  function arrange(draw) {
+    placeNotes(draw.pages);
+    layTrails();
+    batteries.forEach((group, i) => group.position.set(draw.batteries[i].x, 0.02, draw.batteries[i].z));
+  }
+  arrange(home);
   // Quadro elétrico: numa parede a meia distância do início, longe das páginas.
   const breaker = (() => {
     const [x, z] = breakerTile();
@@ -1245,6 +1233,7 @@ export function createWorld(host) {
     pose,
     notes,
     batteries,
+    arrange,
     breaker,
     setPower,
     door,

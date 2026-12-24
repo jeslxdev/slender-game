@@ -696,3 +696,137 @@ dialog.models { width:min(850px,96vw); max-height:95dvh; }
   .model-stage { height:46dvh; }
   .model-options button,.model-tools button { padding:4px; font-size:11px; }
 }
+
+/* ---- página na mão ---- */
+#paper {
+  position: absolute;
+  z-index: 2;
+  left: clamp(14px, 3.4vw, 60px);
+  bottom: 74px;
+  width: clamp(190px, 19vw, 264px);
+  pointer-events: none;
+  animation: lift-page 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#paper[hidden] {
+  display: none;
+}
+#paper canvas {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: clamp(130px, 37vh, 320px);
+  filter: brightness(0.86) drop-shadow(0 12px 22px #000c);
+  transform: rotate(-2.4deg);
+}
+#paper div {
+  position: relative;
+  margin-top: -14px;
+  padding: 11px 13px;
+  background: #0d0e0aeb;
+  color: #dedbc9;
+}
+#paper b {
+  font: 700 21px/1.1 var(--display);
+}
+#paper p {
+  margin: 4px 0 0;
+  font: 13px/1.5 var(--mono);
+}
+#paper small {
+  display: block;
+  margin-top: 6px;
+  color: #a9a893;
+  font: 12px var(--mono);
+}
+#paper small:empty {
+  display: none;
+}
+@keyframes lift-page {
+  from { opacity: 0; transform: translateY(70px) rotate(5deg); }
+}
+@media (pointer: coarse), (max-width: 620px), (max-height: 520px) {
+  #paper {
+    top: 116px;
+    bottom: auto;
+    display: flex;
+    align-items: flex-start;
+    width: min(330px, 78vw);
+  }
+  #paper canvas {
+    flex: none;
+    height: 124px;
+  }
+  #paper div {
+    margin: 10px 0 0 -8px;
+    padding: 9px 11px;
+  }
+  /* A página ocupa o lugar da lista de tarefas enquanto está na mão. */
+  #game:has(#paper:not([hidden])) #errands {
+    visibility: hidden;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #paper {
+    top: 98px;
+    width: 268px;
+  }
+  #paper canvas {
+    height: 96px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #paper {
+    animation: none;
+  }
+}
+
+/* ---- opções ---- */
+.range {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 8px 0;
+  font: 13px var(--mono);
+}
+.range output {
+  color: var(--gold);
+}
+.range input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.light-test {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px;
+  background: #000;
+}
+.light-test i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.light-test span {
+  margin-left: 6px;
+  color: #a5a595;
+  font: 12px/1.4 var(--mono);
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .range {
+    grid-template-columns: 12em 1fr 3.5em;
+    align-items: center;
+    padding: 2px 0;
+  }
+  .range input {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+.keyrow.fresh {
+  color: var(--gold);
+}

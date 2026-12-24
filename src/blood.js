@@ -77,21 +77,28 @@ export function bloodTrails(scene, notes, kind, canvasTexture, rng) {
       }
     },false),
   });
-  const plane = new T.PlaneGeometry(.56,2.24);
-  const pieces = [];
-  for (const [variant, index] of [0,2,5,7].entries()) {
-    const note = notes[index];
-    const yaw = note.rotation.y;
-    const geo = plane.clone();
-    const uv = geo.attributes.uv;
-    for (let j=0;j<uv.count;j++) uv.setX(j,(variant+uv.getX(j))*.25);
-    geo.rotateX(-Math.PI/2).rotateY(yaw);
-    geo.translate(note.position.x + Math.sin(yaw)*1.18,.008,note.position.z + Math.cos(yaw)*1.18);
-    pieces.push(geo);
-  }
-  plane.dispose();
-  const mesh = new T.Mesh(mergeGeometries(pieces),material);
-  pieces.forEach(geo=>geo.dispose());
+  const mesh = new T.Mesh(new T.BufferGeometry(),material);
   mesh.name = "blood-trails";
   scene.add(mesh);
+  // Refeito a cada partida, quando as páginas mudam de lugar.
+  function lay() {
+    const plane = new T.PlaneGeometry(.56,2.24);
+    const pieces = [];
+    for (const [variant, index] of [0,2,5,7].entries()) {
+      const note = notes[index];
+      const yaw = note.rotation.y;
+      const geo = plane.clone();
+      const uv = geo.attributes.uv;
+      for (let j=0;j<uv.count;j++) uv.setX(j,(variant+uv.getX(j))*.25);
+      geo.rotateX(-Math.PI/2).rotateY(yaw);
+      geo.translate(note.position.x + Math.sin(yaw)*1.18,.008,note.position.z + Math.cos(yaw)*1.18);
+      pieces.push(geo);
+    }
+    plane.dispose();
+    mesh.geometry.dispose();
+    mesh.geometry = mergeGeometries(pieces);
+    pieces.forEach(geo=>geo.dispose());
+  }
+  lay();
+  return lay;
 }

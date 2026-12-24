@@ -327,6 +327,34 @@ h1 span {
 .actions .links button:hover {
   color: var(--gold);
 }
+.level {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 14px;
+  color: #cdccbe;
+  font: 14px var(--mono);
+}
+#level {
+  display: flex;
+  border: 1px solid #ffffff33;
+  border-radius: 4px;
+  background: #0c0d0a8c;
+}
+.actions #level button {
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 3px;
+  color: #d0cfc0;
+  font-size: 14px;
+}
+.actions #level button:hover {
+  color: var(--gold);
+}
+.actions #level button[aria-checked="true"] {
+  background: #d8ca8326;
+  color: var(--gold);
+}
 
 /* ---- mapas ---- */
 .mapbar {
@@ -617,8 +645,24 @@ footer {
   }
   .links {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, auto);
     margin: 0;
+  }
+  .actions .links button {
+    gap: 7px;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  .level > span {
+    display: none;
+  }
+  #level {
+    flex: 1;
+  }
+  .actions #level button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0;
   }
   .mapbar {
     margin-top: 10px;
@@ -683,6 +727,22 @@ footer {
     min-height: 46px;
     padding: 0 16px;
     font-size: 14px;
+  }
+  .links {
+    margin: 0;
+  }
+  .actions .links button {
+    padding: 0 9px;
+  }
+  .actions #level button {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .level {
+    flex-basis: auto;
+  }
+  .level > span {
+    display: none;
   }
   .mapbar {
     margin-top: 12px;

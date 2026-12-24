@@ -1,10 +1,14 @@
 import breathUrl from "./assets/heavy-breathing.mp3";
 import { renderFoley } from "./foley.js";
 import { BREATH_LOOP, breathRate, heartBpm } from "./breathing.js";
+import { createSpace } from "./space.js";
 
 export function soundSystem() {
   let ctx,
     master,
+    space,
+    loudness = 1,
+    playing = false,
     enabled = true;
   let breathBuffer,
     loadingBreath = false,
@@ -43,7 +47,9 @@ export function soundSystem() {
 
   const buffers = new Map();
   let lastStep = 0, pulse = null, nextBeat = 0;
-  function effect(kind, volume = .31, pan = 0, speed = 1, delay = 0, variant = 0) {
+  // `place`: número de -1 a 1 (esquerda e direita) ou um ponto do mundo
+  // { x, z, y, muffled }, com direção em volta da cabeça e eco da sala.
+  function effect(kind, volume = .31, place = 0, speed = 1, delay = 0, variant = 0) {
     if (!ctx || !enabled || volume <= 0) return;
     const key = kind + variant;
     if (!buffers.has(key)) {
@@ -57,27 +63,31 @@ export function soundSystem() {
     source.playbackRate.value = speed;
     gain.gain.value = volume;
     source.connect(gain);
-    const output = pan && ctx.createStereoPanner ? ctx.createStereoPanner() : gain;
-    if (output !== gain) {
-      output.pan.value = Math.max(-1, Math.min(1, pan));
-      gain.connect(output);
+    const chain = [source, gain];
+    if (typeof place === "object") chain.push(...space.route(gain, place));
+    else {
+      const output = place && ctx.createStereoPanner ? ctx.createStereoPanner() : gain;
+      if (output !== gain) {
+        output.pan.value = Math.max(-1, Math.min(1, place));
+        gain.connect(output);
+        chain.push(output);
+      }
+      output.connect(master);
+      if (kind !== "pulse") chain.push(space.ring(output, .6));
     }
-    output.connect(master);
     source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
-      if (output !== gain) output.disconnect();
+      for (const node of chain) node.disconnect();
       if (pulse?.source === source) pulse = null;
     };
     source.start(ctx.currentTime + delay);
     return { source, gain };
   }
 
-  function step(kind, intensity, pan, pursuer = false) {
+  function step(kind, intensity, place, pursuer = false) {
     lastStep = (lastStep + 1 + Math.floor(Math.random() * 3)) % 4;
     const speed = (.93 + Math.random() * .14) * (pursuer ? .76 : 1);
     const gain = pursuer ? .26 : kind === "office" ? .145 : .18;
-    effect(kind, gain * intensity, pan, speed, 0, lastStep);
+    effect(kind, gain * intensity, place, speed, 0, lastStep);
   }
 
   function heartbeat(effort) {
@@ -204,6 +214,7 @@ export function soundSystem() {
       master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
+      space = createSpace(ctx, master);
       const air = ctx.createBufferSource();
       air.buffer = noise();
       air.loop = true;
@@ -246,18 +257,22 @@ export function soundSystem() {
     lastMix = time;
     motorOn = power;
     const room = kind === "market" && indoors ? "store" : kind;
+    space.enter(room);
     const [hz, volume, motor, cue] = rooms[room];
     const wind = .74 + .18 * Math.sin(time * .83) + .12 * Math.sin(time * .41);
-    const space = 1 - .78 * threat;
+    const calm = 1 - .78 * threat;
     draft.frequency.setTargetAtTime(hz * (.6 + .52 * wind), ctx.currentTime, .28);
-    airGain.gain.setTargetAtTime(volume * wind * space, ctx.currentTime, .32);
-    hum.gain.setTargetAtTime(power ? motor * space : 0, ctx.currentTime, .19);
+    airGain.gain.setTargetAtTime(volume * wind * calm, ctx.currentTime, .32);
+    hum.gain.setTargetAtTime(power ? motor * calm : 0, ctx.currentTime, .19);
     fridge?.gain.setTargetAtTime(power && indoors ? .021 : 0, ctx.currentTime, .23);
     if (time < nextSound) return;
     nextSound = time + 12 + Math.random() * 13 - pages * .74;
     if (threat < .18) {
-      const pan = (Math.random() < .5 ? -1 : 1) * (.42 + Math.random() * .46);
-      effect(cue, .105 + pages * .007, pan, .82 + Math.random() * .28, 0, pages % 3);
+      // Um ponto qualquer em volta, também atrás do jogador.
+      const angle = Math.random() * Math.PI * 2, away = 5 + Math.random() * 6;
+      const spot = { x: space.ear.x + Math.cos(angle) * away, z: space.ear.z + Math.sin(angle) * away,
+        y: cue === "branch" ? .3 : 2.6 };
+      effect(cue, .125 + pages * .007, spot, .82 + Math.random() * .28, 0, pages % 3);
     }
   }
 
@@ -282,7 +297,9 @@ export function soundSystem() {
     }
     lastMix = -1;
   }
+  const output = () => (playing && enabled ? .42 * loudness : 0);
   function level(active) {
+    playing = active;
     if (!active) {
       nextSound = 0;
       lastMix = -1;
@@ -290,18 +307,20 @@ export function soundSystem() {
       stopBreath();
       stopHiss();
     }
-    if (ctx)
-      master.gain.setTargetAtTime(
-        active && enabled ? 0.42 : 0,
-        ctx.currentTime,
-        0.12,
-      );
+    if (ctx) master.gain.setTargetAtTime(output(), ctx.currentTime, 0.12);
   }
   return {
     market,
     ambience,
     wake,
     level,
+    volume(value) {
+      loudness = value;
+      if (ctx) master.gain.setTargetAtTime(output(), ctx.currentTime, 0.05);
+    },
+    listen(x, y, z, yaw) {
+      if (ctx && enabled) space.listen(x, y, z, yaw);
+    },
     effect,
     step,
     breathe,

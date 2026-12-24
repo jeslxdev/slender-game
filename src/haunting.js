@@ -61,7 +61,7 @@ export function haunting() {
           return 0;
         }
         until = time + 0.55 + pages.size * 0.07;
-        sound.effect("rush", .23, side * .55);
+        sound.effect("rush", .27, { x: anchor.x, y: 1.5, z: anchor.z });
       }
       if (!early || pages.size >= 2) {
         echo = time + 2.2;
@@ -71,7 +71,9 @@ export function haunting() {
     }
     if (time >= echo) return 0;
     if (steps && echo - time <= 0.65 + steps * 0.44) {
-      sound.step("office", .75 - .09 * steps, side * .55, true);
+      // Passos logo atrás, que param quando se vira para olhar.
+      const turn = s.yaw + side * .5;
+      sound.step("office", .85 - .09 * steps, { x: s.x + Math.sin(turn) * 3.2, z: s.z + Math.cos(turn) * 3.2 }, true);
       steps--;
     }
     return Math.sin(Math.PI * (echo - time) / 2.2);
