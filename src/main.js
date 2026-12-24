@@ -2,6 +2,7 @@ import { interactionPoints, chooseTarget, exitAction, focusTime } from "./intera
 import { controller } from "./gamepad.js";
 import { haunting, pressure } from "./haunting.js";
 import "./style.css";
+import "./menu.css";
 import { inspectModels } from "./models.js";
 import "./signal-loss.css";
 import { createWorld } from "./world.js";
@@ -12,6 +13,12 @@ import { footSurface } from "./foley.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
+import nivel0 from "./assets/mapas/nivel0.webp";
+import mercado from "./assets/mapas/mercado.webp";
+import floresta from "./assets/mapas/floresta.webp";
+import nevasca from "./assets/mapas/nevasca.webp";
+import garagem from "./assets/mapas/garagem.webp";
+const COVERS = { nivel0, mercado, floresta, nevasca, garagem };
 const HIGHWAY = MAP.id === "mercado";
 let roadside = null;
 import { BREATH_LOOP, breathRate, chestLift, exertion } from "./breathing.js";
@@ -52,6 +59,8 @@ import {
 const $ = (id) => document.getElementById(id);
 const shapes = {
   models: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>',
+  group:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4a6.5 6.5 0 0 1 3 5.6"/>',
   volume:
     '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
@@ -88,14 +97,17 @@ function save(key, value) {
   }
 }
 // Cada mapa guarda as suas páginas; o Nível 0 mantém a chave antiga.
-const archiveKey =
-  MAP.id === "nivel0" ? "limiar.archive" : "limiar.archive." + MAP.id;
-const stored = read(archiveKey, []),
-  found = new Set(
+const keyOf = (id) => (id === "nivel0" ? "limiar.archive" : "limiar.archive." + id);
+const archiveKey = keyOf(MAP.id);
+const recovered = (id) => {
+  const stored = read(keyOf(id), []);
+  return new Set(
     Array.isArray(stored)
       ? stored.filter((i) => Number.isInteger(i) && i >= 0 && i < PAGES.length)
       : [],
   );
+};
+const found = recovered(MAP.id);
 const sound = soundSystem();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let audible = read("limiar.audio", true) !== false;
@@ -131,6 +143,7 @@ $("sound").onclick = () => {
   setSound();
 };
 function archive() {
+  mapCards();
   $("archive-num").textContent = String(found.size).padStart(2, "0");
   $("archive-count").textContent = found.size + " / 8 RECUPERADAS";
   $("records").replaceChildren(
@@ -152,6 +165,7 @@ function archive() {
 }
 function tab(name) {
   if (mode !== "menu") return;
+  document.body.dataset.tab = name;
   $("terminal").hidden = name !== "terminal";
   $("archive").hidden = name !== "archive";
   document.querySelectorAll(".tab").forEach((b) => {
@@ -167,21 +181,38 @@ document.querySelector(".brand").onclick = (e) => {
   e.preventDefault();
   tab("terminal");
 };
+// Trocar de mapa recarrega a página: a estática cobre a troca, como um canal.
+function tune(id) {
+  if (id === MAP.id || $("feed").classList.contains("tuning")) return;
+  $("feed").classList.add("tuning");
+  setTimeout(() => chooseMap(id), reducedMotion.matches ? 0 : 380);
+}
+addEventListener("pageshow", () => $("feed").classList.remove("tuning"));
+function mapCards() {
+  $("maps").replaceChildren(
+    ...MAPS.map((m) => {
+      const b = document.createElement("button"),
+        name = document.createElement("b"),
+        pages = document.createElement("span"),
+        total = m.id === MAP.id ? found.size : recovered(m.id).size;
+      b.type = "button";
+      b.style.setProperty("--cover", 'url("' + COVERS[m.id] + '")');
+      b.setAttribute("aria-pressed", String(m.id === MAP.id));
+      name.textContent = m.title;
+      pages.textContent = total + "/8 páginas";
+      b.append(name, pages);
+      b.disabled = net.active;
+      b.onclick = () => tune(m.id);
+      return b;
+    }),
+  );
+}
 archive();
+$("feed").dataset.map = MAP.id;
+const card = $("maps").querySelector('[aria-pressed="true"]');
+$("maps").scrollLeft = card.offsetLeft - $("maps").clientWidth / 2 + card.offsetWidth / 2;
 $("map-title").textContent = MAP.title;
-$("map-place").textContent = MAP.place;
 $("map-blurb").textContent = MAP.blurb;
-$("maps").replaceChildren(
-  ...MAPS.map((m) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = m.title;
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", String(m.id === MAP.id));
-    b.onclick = () => m.id !== MAP.id && chooseMap(m.id);
-    return b;
-  }),
-);
 if (location.protocol === "file:") $("coop-open").hidden = true;
 else setupLobby();
 net.onStart = () => start();
@@ -244,7 +275,7 @@ const controls = isTouch()
       ["Pausar", "Esc / P"],
     ];
 $("models").onclick = () => {
-  show("models", "Personagens", '<div id="model-view"></div>', [["Voltar ao terminal", () => dialog.close()]]);
+  show("models", "Personagens", '<div id="model-view"></div>', [["Voltar ao início", () => dialog.close()]]);
   try {
     inspectModels(dialog, $("model-view"));
   } catch {
@@ -288,6 +319,45 @@ try {
 } catch {
   viewport.classList.add("unavailable");
 }
+// Câmera viva no menu: respira, segue o ponteiro e mexe a figura. Para se o
+// aparelho não der conta, com o jogo aberto ou com movimento reduzido.
+const gaze = { x: 0, y: 0, tx: 0, ty: 0 };
+function watch() {
+  if (!world || mode !== "menu") return;
+  if (reducedMotion.matches) return world.preview();
+  let before = 0,
+    shown = 0,
+    slow = 0;
+  requestAnimationFrame(function frame(t) {
+    if (mode !== "menu") return;
+    const ms = t - before;
+    before = t;
+    slow = ms > 90 && ms < 1000 ? slow + 1 : Math.max(0, slow - 0.2);
+    if (slow > 12) return;
+    requestAnimationFrame(frame);
+    if (t - shown < 30 || $("terminal").hidden || document.hidden) return;
+    shown = t;
+    gaze.x += (gaze.tx - gaze.x) * 0.06;
+    gaze.y += (gaze.ty - gaze.y) * 0.06;
+    world.preview(t / 1000, gaze.x, gaze.y);
+    world.render();
+  });
+}
+addEventListener("pointermove", (e) => {
+  if (mode !== "menu" || e.pointerType === "touch") return;
+  gaze.tx = (e.clientX / innerWidth) * 2 - 1;
+  gaze.ty = (e.clientY / innerHeight) * 2 - 1;
+  $("feed").style.setProperty("--beam-x", e.clientX + "px");
+  $("feed").style.setProperty("--beam-y", e.clientY + "px");
+});
+new ResizeObserver(() => {
+  if (world && mode === "menu") {
+    world.preview();
+    world.render();
+  }
+}).observe($("feed"));
+watch();
+$("feed").classList.add("live");
 const timeStart = performance.now();
 function stamp(t) {
   return [Math.floor(t / 3600), Math.floor(t / 60) % 60, Math.floor(t) % 60]
@@ -471,7 +541,7 @@ function pause() {
       " de 8 páginas recuperadas nesta exploração.</p>",
     [
       ["Continuar exploração", resume],
-      ["Encerrar e voltar ao terminal", menu],
+      ["Encerrar e voltar ao início", menu],
     ],
   );
 }
@@ -504,6 +574,7 @@ function menu() {
   world.preview();
   tab("terminal");
   archive();
+  watch();
   $("start").focus();
 }
 let stopCapture = null;
@@ -577,7 +648,7 @@ function finish(win, reason = "", lastFrame = null) {
       "</kbd></div>",
     [
       [lastFrame ? "Tentar novamente" : "Nova exploração", start],
-      ["Voltar ao terminal", menu],
+      ["Voltar ao início", menu],
     ],
     lastFrame,
   );

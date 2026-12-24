@@ -120,8 +120,8 @@ async function request(payload) {
     if (payload.t !== "list") status("");
   } catch {
     rooms = rooms || [];
-    renderList("Servidor de salas offline. Rode: node server/rooms.mjs");
-    status("Não foi possível conectar ao servidor de salas.");
+    renderList("O servidor de salas não respondeu.");
+    status("Não foi possível abrir as salas agora. Tente de novo daqui a pouco.");
   }
 }
 

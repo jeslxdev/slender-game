@@ -1155,9 +1155,11 @@ export function createWorld(host) {
     }
     return { dir: best, length: Math.max(1, bestLength) };
   })();
-  function preview() {
+  // Enquadra a figura à direita em telas largas e no alto em telas em pé, para o
+  // título e os botões não ficarem por cima dela.
+  function preview(time = 0, lookX = 0, lookY = 0) {
     avatar.root.visible = false;
-    pose(0, 0);
+    pose(0, 0, time);
     camera.fov = 69;
     const [dx, dz] = view.dir,
       reach = Math.min(view.length, 3);
@@ -1171,6 +1173,10 @@ export function createWorld(host) {
       1.65,
       center(SPAWN[1] + dz * reach),
     );
+    const wide = camera.aspect > 1;
+    camera.rotation.y += (wide ? 0.3 : 0) - lookX * 0.05 + Math.sin(time * 0.31) * 0.012;
+    camera.rotation.x += (wide ? -0.02 : -0.24) - lookY * 0.03 + Math.sin(time * 0.47) * 0.007;
+    camera.position.y += Math.sin(time * 0.9) * 0.012;
     camera.updateProjectionMatrix();
     enemy.position.set(
       center(SPAWN[0] + dx * reach) - dz * 0.8,
@@ -1259,6 +1265,7 @@ export function createWorld(host) {
     showExitReady,
     flash,
     preview,
+    render,
     syncDoors,
     adapt,
     renderTape: createTapePass(renderer, render),

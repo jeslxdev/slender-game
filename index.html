@@ -8,16 +8,20 @@
     />
     <meta name="theme-color" content="#10110d" />
     <meta name="game-art" content="limiar-routes-2" />
+    <meta
+      name="description"
+      content="Jogo de terror em primeira pessoa no navegador. Encontre as 8 páginas em cinco mapas, sozinho ou em grupo de até 4 pessoas."
+    />
     <title>Slender / Backrooms — Arquivo Limiar</title>
     <link rel="icon" type="image/svg+xml" href="./feilen.svg" />
   </head>
-  <body>
+  <body data-tab="terminal">
     <header class="mast">
-      <a class="brand" href="#terminal" aria-label="Arquivo Limiar, terminal"
+      <a class="brand" href="#terminal" aria-label="Arquivo Limiar, início"
         ><img src="./limiar.svg" alt="" />ARQUIVO<span>LIMIAR</span></a
       >
       <nav aria-label="Navegação">
-        <button class="tab active" data-tab="terminal">Terminal</button
+        <button class="tab active" data-tab="terminal">Jogar</button
         ><button class="tab" data-tab="archive">
           Arquivos <span id="archive-num">00</span>
         </button>
@@ -27,117 +31,98 @@
       </button>
     </header>
     <main>
-      <section id="terminal" aria-label="Terminal de exploração">
-        <div class="sectionline">
-          <span><i class="status-dot"></i> TERMINAL DE OBSERVAÇÃO</span
-          ><span class="online">SISTEMA ONLINE</span>
+      <section id="terminal" aria-label="Início">
+        <div class="feed" id="feed">
+          <div id="viewport"></div>
+          <div class="beam"></div>
+          <div class="patina"></div>
+          <div class="shade"></div>
+          <div class="static"></div>
         </div>
-        <div class="console">
-          <div class="feed" id="feed">
-            <div id="viewport"></div>
-            <div class="patina"></div>
-            <div class="shade"></div>
-            <div class="feed-top">
-              <span class="rec"><b></b> REC</span
-              ><span>CAM_01 <em>/</em> SETOR A</span>
-            </div>
-            <div class="headline">
-              <div class="tape">
-                FITA 001 <span>//</span> TERROR EM PRIMEIRA PESSOA
-              </div>
-              <h1>SLENDER<span>BACKROOMS</span></h1>
-              <div class="feed-credit"><i></i> FILMAGEM RECUPERADA</div>
-            </div>
-            <span class="timecode" id="timecode">00:00:00</span
-            ><i class="corner tl"></i><i class="corner tr"></i
-            ><i class="corner bl"></i><i class="corner br"></i>
-          </div>
-          <aside class="dossier">
-            <div class="case-label">
-              <span class="folder" data-icon="folder"></span> DOSSIÊ DE CAMPO
-              <span class="case-index">/ 001</span>
-            </div>
-            <h2 id="map-title">Nível 0</h2>
-            <div class="location"><span></span> <b id="map-place">OS CORREDORES</b></div>
-            <p id="map-blurb">
-              Luzes fluorescentes, carpete úmido e corredores que se repetem.
-              Existe uma saída. Você não está sozinho.
+        <div class="tape-info">
+          <span class="rec"><b></b> REC</span
+          ><span id="timecode">00:00:00</span>
+        </div>
+        <div class="menu">
+          <div class="intro">
+            <h1>Slender<span>Backrooms</span></h1>
+            <p class="pitch">
+              Encontre as 8 páginas e saia antes que ele alcance você.
             </p>
-            <div class="maps" id="maps" role="radiogroup" aria-label="Mapa"></div>
-            <div class="objective">
-              <i data-icon="pages"></i>
-              <div>
-                <small>OBJETIVO</small><strong>Encontre as 8 páginas</strong>
-              </div>
-            </div>
+          </div>
+          <div class="actions">
             <button class="primary" id="start">
               <i data-icon="play"></i> Iniciar exploração
-              <i class="end" data-icon="arrow"></i>
             </button>
-            <button class="controls-link" id="models" type="button">
-              <i data-icon="models"></i> Ver personagens
+            <button class="ghost" id="coop-open" aria-expanded="false" aria-controls="coop-panel">
+              <i data-icon="group"></i> Jogar em grupo
             </button>
-            <button class="controls-link" id="show-controls">
-              <i data-icon="keyboard"></i> Ver controles
-            </button>
-            <button class="controls-link" id="coop-open" aria-expanded="false" aria-controls="coop-panel">
-              <i data-icon="play"></i> Jogar em grupo (2 a 4)
-            </button>
-            <div class="coop" id="coop-panel" role="dialog" aria-labelledby="coop-title" hidden>
-              <header class="coop-head">
-                <h3 id="coop-title">Jogar em grupo</h3>
-                <button type="button" class="coop-x" id="coop-close" aria-label="Fechar">✕</button>
-              </header>
-
-              <label class="coop-field">
-                <small>SEU NOME</small>
-                <input id="coop-name" maxlength="16" placeholder="Como os outros vão te ver" autocomplete="nickname" />
-              </label>
-
-              <div id="coop-browse">
-                <div class="coop-section">
-                  <small>SALAS ABERTAS</small>
-                  <button type="button" class="coop-link" id="coop-refresh">Atualizar</button>
-                </div>
-                <ul class="coop-list" id="coop-list" aria-live="polite"></ul>
-
-                <div class="coop-section"><small>OU</small></div>
-                <div class="coop-create">
-                  <button type="button" class="primary" id="coop-create">Criar sala em <span id="coop-map-name"></span></button>
-                  <label class="coop-check"><input type="checkbox" id="coop-private" /> Sala privada (só entra com código)</label>
-                </div>
-                <div class="coop-row">
-                  <input id="coop-code" maxlength="4" placeholder="CÓDIGO" autocomplete="off" aria-label="Código da sala" />
-                  <button type="button" id="coop-join">Entrar com código</button>
-                </div>
-              </div>
-
-              <div id="coop-room" hidden>
-                <div class="coop-roomhead">
-                  <div class="coop-code">SALA <strong id="coop-code-label"></strong></div>
-                  <button type="button" class="coop-link" id="coop-invite">Copiar convite</button>
-                </div>
-                <small class="coop-meta" id="coop-room-meta"></small>
-                <div class="coop-section"><small>JOGADORES</small><small id="coop-count"></small></div>
-                <ul class="coop-players" id="coop-players"></ul>
-                <div class="coop-section"><small>MODO</small></div>
-                <div class="coop-modes" role="radiogroup" aria-label="Modo">
-                  <button type="button" role="radio" id="coop-mode-coop"><b>Cooperativo</b><span>Todos contra o Slender</span></button>
-                  <button type="button" role="radio" id="coop-mode-hunter"><b>Caçador</b><span>O anfitrião é o Slender</span></button>
-                </div>
-                <small id="coop-mode-help"></small>
-                <label class="coop-check" id="coop-visibility-row"><input type="checkbox" id="coop-visibility" /> Mostrar na lista de salas</label>
-                <button class="primary" type="button" id="coop-start">Começar partida</button>
-                <small class="coop-hint" id="coop-wait"></small>
-                <button type="button" class="coop-link danger" id="coop-leave">Sair da sala</button>
-              </div>
-              <small class="coop-status" id="coop-status" role="status"></small>
+            <div class="links">
+              <button id="models" type="button">
+                <i data-icon="models"></i> Personagens
+              </button>
+              <button id="show-controls" type="button">
+                <i data-icon="keyboard"></i> Controles
+              </button>
             </div>
-          </aside>
+          </div>
+          <div class="mapbar">
+            <div class="map-now">
+              <h2 id="map-title">Nível 0</h2>
+              <p id="map-blurb"></p>
+            </div>
+            <div class="maps" id="maps" role="group" aria-label="Escolha o mapa"></div>
+          </div>
         </div>
-        <div class="under">
-          <span><i data-icon="signal"></i> SINAL ESTÁVEL</span
-          ><span>FEED ANALÓGICO <b>/</b> CAM_01</span>
+        <div class="coop" id="coop-panel" role="dialog" aria-labelledby="coop-title" hidden>
+          <header class="coop-head">
+            <h3 id="coop-title">Jogar em grupo</h3>
+            <button type="button" class="coop-x" id="coop-close" aria-label="Fechar">✕</button>
+          </header>
+
+          <label class="coop-field">
+            <small>SEU NOME</small>
+            <input id="coop-name" maxlength="16" placeholder="Como os outros vão te ver" autocomplete="nickname" />
+          </label>
+
+          <div id="coop-browse">
+            <div class="coop-section">
+              <small>SALAS ABERTAS</small>
+              <button type="button" class="coop-link" id="coop-refresh">Atualizar</button>
+            </div>
+            <ul class="coop-list" id="coop-list" aria-live="polite"></ul>
+
+            <div class="coop-section"><small>OU</small></div>
+            <div class="coop-create">
+              <button type="button" class="primary" id="coop-create">Criar sala em <span id="coop-map-name"></span></button>
+              <label class="coop-check"><input type="checkbox" id="coop-private" /> Sala privada (só entra com código)</label>
+            </div>
+            <div class="coop-row">
+              <input id="coop-code" maxlength="4" placeholder="CÓDIGO" autocomplete="off" aria-label="Código da sala" />
+              <button type="button" id="coop-join">Entrar com código</button>
+            </div>
+          </div>
+
+          <div id="coop-room" hidden>
+            <div class="coop-roomhead">
+              <div class="coop-code">SALA <strong id="coop-code-label"></strong></div>
+              <button type="button" class="coop-link" id="coop-invite">Copiar convite</button>
+            </div>
+            <small class="coop-meta" id="coop-room-meta"></small>
+            <div class="coop-section"><small>JOGADORES</small><small id="coop-count"></small></div>
+            <ul class="coop-players" id="coop-players"></ul>
+            <div class="coop-section"><small>MODO</small></div>
+            <div class="coop-modes" role="radiogroup" aria-label="Modo">
+              <button type="button" role="radio" id="coop-mode-coop"><b>Cooperativo</b><span>Todos contra o Slender</span></button>
+              <button type="button" role="radio" id="coop-mode-hunter"><b>Caçador</b><span>O anfitrião é o Slender</span></button>
+            </div>
+            <small id="coop-mode-help"></small>
+            <label class="coop-check" id="coop-visibility-row"><input type="checkbox" id="coop-visibility" /> Mostrar na lista de salas</label>
+            <button class="primary" type="button" id="coop-start">Começar partida</button>
+            <small class="coop-hint" id="coop-wait"></small>
+            <button type="button" class="coop-link danger" id="coop-leave">Sair da sala</button>
+          </div>
+          <small class="coop-status" id="coop-status" role="status"></small>
         </div>
       </section>
       <section id="archive" hidden>
