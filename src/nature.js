@@ -52,7 +52,13 @@ function leafTexture(canvasTexture, kind) {
  * oscilam e giram com o vento, ficam no chão e voam de novo quando chutadas.
  */
 export function createLeaves(scene, { kind, count, free, tile, canvasTexture, palette }) {
-  const geo = new T.PlaneGeometry(kind === "trash" ? 0.22 : 0.14, kind === "trash" ? 0.18 : 0.14);
+  // Folhas arqueadas na nervura e papéis amassados, em vez de cartões planos.
+  const geo = kind === "trash" ? new T.PlaneGeometry(0.22, 0.18, 2, 2) : new T.PlaneGeometry(0.14, 0.14, 2, 2);
+  const shape = geo.attributes.position;
+  for (let i = 0; i < shape.count; i++) {
+    const x = shape.getX(i), y = shape.getY(i);
+    shape.setZ(i, kind === "trash" ? 0.02 * Math.sin(x * 23 + y * 17) + 0.012 : 0.26 * Math.abs(x) + 1.7 * y * y);
+  }
   const material = new T.MeshBasicMaterial({
     map: leafTexture(canvasTexture, kind),
     alphaTest: 0.4,

@@ -7,6 +7,8 @@ import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
+import { figureMesh, figureParts, softBox } from "./figures.js";
+import { blizzard, slenderMist } from "./mist.js";
 import { createSlender } from "./slender.js";
 import { createPlayer } from "./player.js";
 import * as T from "three";
@@ -289,7 +291,12 @@ export function createWorld(host) {
     bulb = mat(0xe1dfba);
   const boxes = new Map();
   function box(w, h, d, x, y, z, material) {
-    push(new T.BoxGeometry(w, h, d).translate(x, y, z), material);
+    push(block(w, h, d).translate(x, y, z), material);
+  }
+  // Móveis e caixotes ganham quinas macias. Ripas, lajes e produtos pequenos seguem retos.
+  function block(w, h, d) {
+    const thin = Math.min(w, h, d), long = Math.max(w, h, d);
+    return thin >= .1 && long >= .4 && long <= 2.4 ? softBox(w, h, d, Math.min(.03, thin * .16)) : new T.BoxGeometry(w, h, d);
   }
   const kind = MAP.theme.kind;
   const door = mountPoint(...EXIT);
@@ -400,7 +407,7 @@ export function createWorld(host) {
   add.limb = (a, b, r1, r2, material) => {
     const from = new T.Vector3(...a), dir = new T.Vector3(...b).sub(from);
     const len = dir.length();
-    const geo = new T.CylinderGeometry(r2, r1, len, r1 < .1 ? 4 : 6, 1, true);
+    const geo = new T.CylinderGeometry(r2, r1, len, r1 < .1 ? 4 : r1 < .16 ? 6 : 9, 1, true);
     geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(limbUp, dir.normalize()));
     geo.translate(...from.addScaledVector(dir, len / 2).toArray());
     push(geo, material);
@@ -408,6 +415,37 @@ export function createWorld(host) {
   // Arbusto: icosaedro achatado, bem low-poly.
   add.blob = (radius, x, y, z, material, squash = 1) =>
     push(new T.IcosahedronGeometry(radius, 0).scale(1, 0.75 / squash, 1).translate(x, y, z), material);
+  // Monte de neve: um icosaedro subdividido, com luz contínua.
+  add.drift = (radius, x, y, z, material, squash = 1) =>
+    push(new T.IcosahedronGeometry(radius, 1).scale(1, 0.75 / squash, 1).translate(x, y, z), material);
+  // Almofada de neve sobre um plano que desce `slope` por metro em X.
+  add.cushion = (x, y, z, w, h, d, material, slope = 0, bank = false) => {
+    const rings = bank ? [[1, 0], [.88, .34], [.69, .68], [.45, .92], [.22, 1]]
+      : [[1, 0], [1.02, .3], [.95, .68], [.78, .92], [.42, 1]], sides = 22;
+    const points = [], coords = [], index = [];
+    const place = (r, k, up) => {
+      const a = k / sides * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const rough = bank ? 4 : 1;
+      const lump = 1 + rough * (.02 * Math.sin(a * 5 + x) + .014 * Math.sin(a * 9 + z));
+      const px = Math.sign(c) * Math.abs(c) ** .45 * r * lump * w / 2;
+      const pz = Math.sign(s) * Math.abs(s) ** .45 * r * lump * d / 2;
+      points.push(x + px, y + up * h * (bank ? 1 + .28 * Math.sin(px * 2.3 + x) : 1) - px * slope, z + pz);
+      coords.push(px / w + .5, pz / d + .5);
+    };
+    for (const [r, up] of rings) for (let k = 0; k < sides; k++) place(r, k, up);
+    place(0, 0, 1.03);
+    for (let i = 0; i < rings.length; i++) for (let k = 0; k < sides; k++) {
+      const a = i * sides + k, b = i * sides + (k + 1) % sides;
+      if (i === rings.length - 1) index.push(a, rings.length * sides, b);
+      else index.push(a, a + sides, b, b, a + sides, b + sides);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    push(geo, material);
+  };
   function push(geo, material) {
     if (!boxes.has(material)) boxes.set(material, []);
     boxes.get(material).push(geo);
@@ -418,9 +456,22 @@ export function createWorld(host) {
   // Caixa girada nos três eixos (galhos, tábuas caídas, placas tortas).
   add.tilt = (w, h, d, x, y, z, material, rx = 0, ry = 0, rz = 0) =>
     push(
-      new T.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z),
+      block(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z),
       material,
     );
+  // Modelo do Blender: um material por faixa exportada em art/props.py.
+  // `unfold` desdobra a lataria: o desgaste sobe pelas portas e segue pelo teto.
+  add.figure = (name, x, y, z, yaw, materials, unfold = false) => {
+    for (const { slot, geometry } of figureParts(name)) {
+      const part = geometry.clone().rotateY(yaw).translate(x, y, z);
+      if (unfold && (slot === 0 || slot === 3)) {
+        const { position: p } = geometry.attributes, { uv } = part.attributes;
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(i, (p.getX(i) + p.getZ(i) * .45) * 1.3, (p.getY(i) + .93 - Math.abs(p.getZ(i))) * .46);
+      }
+      push(part, materials[slot]);
+    }
+  };
 
   if (!theme) {
     const office = {
@@ -468,7 +519,7 @@ export function createWorld(host) {
               for (const shift of [-1.16,0,1.16]) {
                 const px = center(x)+1.36*dx+shift*dz;
                 const pz = center(z)+1.36*dz+shift*dx;
-                if (theme.snow) add.blob(.5,px,.052,pz,props.snowCap,1.65);
+                if (theme.snow) add.drift(.5,px,.052,pz,props.snowCap,1.65);
                 else bush(add,px,pz,.34+.1*edgeRandom(),edgeRandom,props,false);
               }
             }
@@ -738,41 +789,23 @@ export function createWorld(host) {
       const kx = PLAN[k].indexOf("K");
       clerk = new T.Group();
       clerk.position.set(center(kx) + 0.6, 0, center(k) + 0.95);
-      const m = (c) => new T.MeshBasicMaterial({ color: c });
-      const skin = m(0xb7ab98), shirt = m(0x3d4a3a), apron = m(0x7a2a22), dark = m(0x15130f);
-      const part = (g, mt, x, y, z) => {
-        const mesh = new T.Mesh(g, mt);
-        mesh.position.set(x, y, z);
-        clerk.add(mesh);
-        return mesh;
-      };
-      part(new T.BoxGeometry(0.42, 0.85, 0.24), dark, 0, 0.45, 0);
-      part(new T.BoxGeometry(0.46, 0.7, 0.26), shirt, 0, 1.25, 0);
-      part(new T.BoxGeometry(0.4, 0.62, 0.02), apron, 0, 1.18, -0.14);
-      for (const sx of [-0.29, 0.29]) {
-        const arm = part(new T.BoxGeometry(0.11, 0.62, 0.11), shirt, sx, 1.22, -0.12);
-        arm.rotation.x = 0.7;
-        part(new T.BoxGeometry(0.1, 0.1, 0.14), skin, sx, 1.02, -0.42);
-      }
-      part(new T.BoxGeometry(0.12, 0.14, 0.12), skin, 0, 1.66, 0);
+      // Modelado em art/props.py, com a luz do balcão gravada nas cores.
+      const paint = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+      const torso = new T.Mesh(figureMesh("clerk").rotateY(Math.PI), paint);
       const head = new T.Group();
-      head.position.set(0, 1.86, 0);
-      clerk.add(head);
-      const hp = (g, mt, x, y, z) => {
-        const mesh = new T.Mesh(g, mt);
-        mesh.position.set(x, y, z);
-        head.add(mesh);
-      };
-      hp(new T.BoxGeometry(0.26, 0.32, 0.26), skin, 0, 0, 0);
-      hp(new T.BoxGeometry(0.29, 0.08, 0.29), apron, 0, 0.17, 0);
-      hp(new T.BoxGeometry(0.29, 0.03, 0.16), apron, 0, 0.14, -0.2);
-      // Olhos fundos com um brilho fraco e sorriso largo demais.
+      head.position.set(0, 1.785, 0);
+      head.scale.setScalar(1.12);
+      head.add(new T.Mesh(figureMesh("clerkHead").rotateY(Math.PI), paint));
+      clerk.add(torso, head);
+      clerk.userData.torso = torso;
+      // Um brilho fraco no fundo das órbitas.
       const glow = new T.MeshBasicMaterial({ color: 0xffe9b0, fog: false });
-      for (const sx of [-0.06, 0.06]) {
-        hp(new T.BoxGeometry(0.07, 0.05, 0.02), dark, sx, 0.04, -0.131);
-        hp(new T.BoxGeometry(0.018, 0.018, 0.01), glow, sx, 0.04, -0.142);
+      const spark = new T.SphereGeometry(.0042, 8, 6);
+      for (const sx of [-.034, .034]) {
+        const eye = new T.Mesh(spark, glow);
+        eye.position.set(sx, .012, -.079);
+        head.add(eye);
       }
-      hp(new T.BoxGeometry(0.17, 0.025, 0.02), dark, 0, -0.08, -0.131);
       clerk.rotation.y = Math.PI;
       clerk.userData.head = head;
       scene.add(clerk);
@@ -869,7 +902,7 @@ export function createWorld(host) {
   function trunkBehind(p, radius = 0.32) {
     const bx = p.x - Math.sin(p.yaw) * (radius + 0.02),
       bz = p.z - Math.cos(p.yaw) * (radius + 0.02);
-    add.cyl(radius, HEIGHT + 2, bx, (HEIGHT + 2) / 2, bz, props.bark, 0, 0, 8);
+    add.cyl(radius, HEIGHT + 2, bx, (HEIGHT + 2) / 2, bz, props.bark, 0, 0, 12);
   }
   const pin = new T.CylinderGeometry(.012, .009, .013, 8).rotateX(Math.PI/2);
   const pinHead = mat(0x99291b);
@@ -1083,67 +1116,15 @@ export function createWorld(host) {
   }
   const rotate = ["garage","office","snow"].includes(kind) ? motors(machinery) : null;
   const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,direction,rng,kind==="forest");
-  const { enemy, pose } = createSlender();
+  const { enemy, pose, formed } = createSlender();
   scene.add(enemy);
+  const mist = slenderMist(scene, scene.fog.density, kind === "snow");
   // Only the blizzard uses falling points. Other maps keep their own
   // ground litter and leaves without a camera-relative particle veil.
-  let flakes = null;
-  if (theme?.snow) {
-    const air = { count: 2600, size: .055, color: 0xffffff, opacity: .85, fall: 1.6, wind: 3.2 };
-    const count = air.count,
-      spread = 22,
-      pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (random() - 0.5) * spread;
-      pos[i * 3 + 1] = random() * 6;
-      pos[i * 3 + 2] = (random() - 0.5) * spread;
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    flakes = new T.Points(
-      geo,
-      new T.PointsMaterial({
-        color: air.color,
-        size: air.size,
-        transparent: true,
-        opacity: air.opacity,
-        depthWrite: false,
-      }),
-    );
-    flakes.userData = { spread, last: performance.now(), air };
-    scene.add(flakes);
-  }
-  function snowfall() {
-    if (!flakes) return;
-    const now = performance.now(),
-      dt = Math.min(0.05, (now - flakes.userData.last) / 1000);
-    flakes.userData.last = now;
-    const { spread, air } = flakes.userData,
-      half = spread / 2,
-      pos = flakes.geometry.attributes.position;
-    flakes.position.set(camera.position.x, 0, camera.position.z);
-    const t = now / 1000, g = gust(t);
-    for (let i = 0; i < pos.count; i++) {
-      // Rajadas e redemoinhos: cada floco segue um campo de vento que muda.
-      const px = pos.getX(i),
-        pz = pos.getZ(i),
-        py = pos.getY(i);
-      const swirl = Math.sin(t * 1.3 + i * 0.37 + pz * 0.4),
-        curl = Math.cos(t * 1.1 + i * 0.71 + px * 0.4);
-      let x = px + dt * (air.wind * g + swirl * air.wind * 0.35),
-        y = py - dt * air.fall * (0.7 + (i % 7) * 0.1 + Math.abs(curl) * 0.3),
-        z = pz + dt * (air.wind * 0.3 * g + curl * air.wind * 0.3);
-      if (y < 0) y += 6;
-      if (x > half) x -= spread;
-      if (x < -half) x += spread;
-      if (z > half) z -= spread;
-      if (y < 3.08 && Math.abs(x + camera.position.x - center(wallX)) < TILE/2 + .23 &&
-          Math.abs(z + camera.position.z - center(wallZ)) < TILE/2 + .23)
-        y += 3.1;
-      pos.setXYZ(i, x, y, z);
-    }
-    pos.needsUpdate = true;
-  }
+  const snowfall = theme?.snow
+    ? blizzard(scene, random, { count: 2600, size: .06, fall: 1.6, wind: 3.2, spread: 22 },
+        new T.Vector4(center(wallX), center(wallZ), TILE / 2 + .23), flash, lampOrigin, direction)
+    : null;
   // A abertura do menu olha do ponto inicial para o corredor mais longo.
   const view = (() => {
     let best = [0, -1],
@@ -1159,6 +1140,7 @@ export function createWorld(host) {
   // título e os botões não ficarem por cima dela.
   function preview(time = 0, lookX = 0, lookY = 0) {
     avatar.root.visible = false;
+    mist.reset();
     pose(0, 0, time);
     camera.fov = 69;
     const [dx, dz] = view.dir,
@@ -1211,21 +1193,25 @@ export function createWorld(host) {
       camera.getWorldPosition(lampOrigin.value);
       camera.getWorldDirection(direction.value);
     }
-    snowfall();
     const now = performance.now(),
-      dt = Math.min(0.05, (now - natureClock) / 1000);
+      gap = (now - natureClock) / 1000,
+      dt = Math.min(0.05, gap);
     natureClock = now;
     flicker(dt);
     rotate?.(dt,kind==="snow",poweredOn,reducedMotion.matches);
     dust?.(dt,reducedMotion.matches);
     const t = now / 1000;
     tickWind(t);
+    snowfall?.(dt, t, gust(t), camera);
+    if (gap > .5) mist.reset();
+    formed.value = mist.update(enemy, dt, reducedMotion.matches);
     const eye = camera.position,
       stride = Math.hypot(eye.x - lastEye.x, eye.z - lastEye.z) / Math.max(dt, 0.001);
     lastEye.copy(eye);
     if (leaves) leaves.update(dt, t, eye, stride);
     if (footprints && avatar.root.visible) footprints.update(t, eye, camera.rotation.y);
     if (clerk) {
+      clerk.userData.torso.scale.y = 1 + .004 * Math.sin(t * 1.4);
       const head = clerk.userData.head,
         dx = eye.x - clerk.position.x,
         dz = eye.z - clerk.position.z;

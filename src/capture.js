@@ -13,8 +13,8 @@ function captureStage(renderer) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x536361);
   const camera = new T.PerspectiveCamera(50,1,.025,10);
-  const { enemy, pose } = createSlender();
-  const head = enemy.getObjectByName("head");
+  const { enemy, seize, head } = createSlender();
+  const face = new T.Vector3();
   const rim = new T.DirectionalLight(0xa6e8ea,3.1);
   rim.position.set(-2,2,-2);
   const side = new T.DirectionalLight(0xbc735d,.72);
@@ -31,17 +31,18 @@ function captureStage(renderer) {
     const tilt = T.MathUtils.smoothstep(clock,.18,.53);
     const lunge = T.MathUtils.smoothstep(clock,.62,.79);
     const creep = T.MathUtils.smoothstep(clock,.8,1.51);
-    pose(0,0,clock*1.75,1);
-    head.rotation.set(.035+.14*tilt-.28*lunge,.16-.25*tilt,-.04+.36*tilt-.5*lunge);
-    // The tilt starts at the base of the neck.
-    head.position.x = -.125*Math.sin(head.rotation.z);
-    head.position.z = .032+.114*Math.sin(head.rotation.x);
+    // The tilt, the lunge and the closing hands come from the Blender clip.
+    seize(clock);
     enemy.rotation.y = portrait ? -.09 : .09*(1-lunge);
     camera.aspect = portrait ? 1 : renderer.domElement.width/renderer.domElement.height;
     camera.fov = portrait ? 50 : 59-11*lunge-7*creep;
     const dist = portrait ? 1.03 : reduced ? .95 : 1.9-.44*tilt-.88*lunge-.19*creep;
-    camera.position.set(0,portrait ? 2.22 : 1.72+.49*lunge,dist);
-    camera.lookAt(0,portrait ? 2.1 : 1.94+.26*lunge+.03*creep,0);
+    // Follow the leaning head so the lens never cuts into the face.
+    enemy.updateMatrixWorld(true);
+    head.getWorldPosition(face);
+    const near = portrait || reduced ? 1 : lunge;
+    camera.position.set(face.x*near*.6,portrait ? face.y-.02 : T.MathUtils.lerp(1.72,face.y-.05,lunge),face.z+dist);
+    camera.lookAt(face.x*near,portrait ? face.y-.13 : T.MathUtils.lerp(1.94,face.y-.03,lunge),face.z);
     camera.rotateZ(frozen ? 0 : -.075+.14*lunge+.012*Math.sin(t*34));
     camera.updateProjectionMatrix();
     pass(clock,frozen,true);

@@ -57,6 +57,19 @@ A renderização agrupa os objetos estáticos por material e setor. Navegadores 
 
 A respiração de cansaço usa uma gravação de AbuNijmeh após exercício, distribuída sob CC0. O arquivo acompanha o jogo. [Heavy_Breathing.wav no Freesound](https://freesound.org/people/AbuNijmeh/sounds/319103/)
 
+## Personagens e objetos no Blender
+
+O Slender, o atendente, os carros, as bombas e a cadeira saem de `art/figures.py`, com o esqueleto e as animações `andar`, `parado`, `ameaca` e `captura`. A lanterna e o respirador saem de `scripts/equipment.py`. O jogo já inclui o resultado, comprimido em `src/figureData.js` e `src/equipment-data.js`. Para gerar de novo, use o Blender 5.3 na raiz do projeto:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P art/figures.py
+blender -b --factory-startup --python-exit-code 1 -P scripts/equipment.py -- pasta-do-kit
+npm test
+npm run offline
+```
+
+O primeiro comando também grava `Slender-Personagens.blend`, para ver as malhas e as animações. Esse arquivo não volta para o jogo: altere `art/slender.py` (corpo e animações) ou `art/props.py` (objetos). O ciclo `andar` percorre 2,24 m, a mesma distância do som dos passos em `src/main.js`.
+
 ## Cenários no Blender
 
 O jogo já inclui as malhas em `src/sceneryData.js`. O navegador descompacta apenas as peças usadas pelo mapa atual. A posição das peças vem de `src/sceneryPlan.js`, tanto no jogo quanto no Blender.

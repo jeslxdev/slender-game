@@ -70,23 +70,20 @@ export function footing(root) {
   root.add(shadow);
 }
 
-// Shared between the first-person body, remote players and the pursuer.
+// Shared between the first-person body and remote players, who face -Z.
 // The last faces of each section overlap inside the next joint.
-export function legsFor(root, pursuer=false) {
-  const dir = pursuer ? 1 : -1;
-  const pants = pursuer ? 0x24252c : 0x3c4144;
-  const trim = pursuer ? 0x181920 : 0x2c3032;
-  const leather = pursuer ? 0x202125 : 0x3c3028;
-  const length = pursuer ? .57 : .39;
+export function legsFor(root) {
+  const dir = -1, length = .39;
+  const pants = 0x3c4144, trim = 0x2c3032, leather = 0x3c3028;
   const ankle = .08, hipY = length * 2 + ankle - .01;
   const waist = new T.Mesh(form([
     [-.126,.118,.076],[-.093,.173,.104],[-.019,.188,.119],[.094,.165,.114]
   ],16,.82),new T.MeshLambertMaterial({color:pants}));
   waist.name = "waist";
-  waist.position.set(0,hipY,pursuer ? 0 : .065);
+  waist.position.set(0,hipY,.065);
   root.add(waist);
   const legs = [-1,1].map(side => {
-    const hip = joint(root, 'hip', side * (pursuer ? .114 : .1), hipY, pursuer ? 0 : .065);
+    const hip = joint(root, 'hip', side * .1, hipY, .065);
     const knee = joint(hip, 'knee', 0,-length);
     const foot = joint(knee, 'ankle', 0,-length);
     const thigh = assembly(), calf = assembly(), shoe = assembly();
@@ -95,15 +92,13 @@ export function legsFor(root, pursuer=false) {
       [-length+.038,.072,.077],[-length+.061,.068,.074],
       [-length*.55,.081,.092],[-.09,.095,.106],[.012,.092,.102],[.062,.068,.073],[.077,.034,.044]
     ],12,.87),pants,0,0,0);
-    if (!pursuer) {
-      thigh.piece(form([[-.289,.024,.062],[-.28,.034,.076],[-.152,.031,.076]],
-        12,.55),pants,.081*side,0,0);
-      thigh.piece(form([[-.333,.083,.091],[-.297,.089,.097]],12),trim,0,0,0);
-      calf.piece(form([[-.305,.066,.073],[-.191,.073,.085]],12),0x25292a,0,0,0);
-      calf.piece(form([[-.23,.072,.084],[-.205,.074,.086]],12),0xcdbd8f,0,0,0);
-      calf.piece(oval(.067,.085,.031),0x24292a,0,-.022,-.066);
-      thigh.box(.052,.035,.161,trim,.091*side,-.165,0);
-    }
+    thigh.piece(form([[-.289,.024,.062],[-.28,.034,.076],[-.152,.031,.076]],
+      12,.55),pants,.081*side,0,0);
+    thigh.piece(form([[-.333,.083,.091],[-.297,.089,.097]],12),trim,0,0,0);
+    calf.piece(form([[-.305,.066,.073],[-.191,.073,.085]],12),0x25292a,0,0,0);
+    calf.piece(form([[-.23,.072,.084],[-.205,.074,.086]],12),0xcdbd8f,0,0,0);
+    calf.piece(oval(.067,.085,.031),0x24292a,0,-.022,-.066);
+    thigh.box(.052,.035,.161,trim,.091*side,-.165,0);
     calf.piece(form([
       [-length+.005,.058,.067],[-length+.034,.066,.071],
       [-length+.06,.053,.059],[-length+.09,.06,.067],
@@ -116,14 +111,12 @@ export function legsFor(root, pursuer=false) {
     shoe.piece(form([[-.052,.073,.143,0,dir*.061],[-.023,.072,.139,0,dir*.06],
       [-.006,.069,.125,0,dir*.052],[.016,.065,.093,0,dir*.025],
       [.052,.062,.072],[.086,.059,.068]],16,.78),leather,0,0,0);
-    if (!pursuer) for (let i=0;i<3;i++)
+    for (let i=0;i<3;i++)
       shoe.box(.088,.008,.012,0x756451,0,.02-.008*i,dir*(.086+.016*i));
-    if (!pursuer) {
-      // A relaxed stance with the toes slightly turned out.
-      const boot = shoe.finish();
-      boot.rotation.y = -side*.13;
-      foot.add(boot);
-    } else foot.add(shoe.finish());
+    // A relaxed stance with the toes slightly turned out.
+    const boot = shoe.finish();
+    boot.rotation.y = -side*.13;
+    foot.add(boot);
     hip.add(thigh.finish());
     knee.add(calf.finish());
     return {hip,knee,foot,side};
@@ -137,8 +130,8 @@ export function legsFor(root, pursuer=false) {
       // side to keep the sole planted even at the ends of the stride.
       const stride = side * Math.sin(phase);
       const air = Math.max(0,side * Math.cos(phase)) ** 2 * gait;
-      const sweep = stride * forward * (pursuer ? .47 : .52);
-      const roll = stride * lateral * .35 + (pursuer ? 0 : side*.059*(1-.65*gait));
+      const sweep = stride * forward * .52;
+      const roll = stride * lateral * .35 + side*.059*(1-.65*gait);
       const bend = .11 + .46 * air;
       hip.position.y = ankle + 2*length*Math.cos(sweep)*Math.cos(.11)*Math.cos(roll);
       hip.rotation.set(-dir*(sweep + bend),0,roll,"ZXY");

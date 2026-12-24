@@ -1,5 +1,5 @@
 """Build the field kit in Blender. Run with blender -b -P scripts/equipment.py -- <output directory>."""
-import bpy, math, os, sys, struct, base64
+import bpy, math, sys
 from mathutils import Vector, Matrix
 from pathlib import Path
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -46,7 +46,7 @@ def finish(name,loc,m,bev=0,rot=0):
     if bev:
         mod=ob.modifiers.new("Chanfro","BEVEL")
         mod.width=bev*.001
-        mod.segments=2
+        mod.segments=2 if bev>1.6 or group is mask else 1
         mod.harden_normals=True
     return ob
 def box(name,loc,d,m,b=1.5,rot=0):
@@ -65,12 +65,43 @@ def disk(name,loc,r,depth,m,b=.8,n=24,axis='Z'):
     if axis!='Y': o.data.transform(Matrix.Rotation(math.pi/2,4,'X' if axis=='Z' else 'Y'))
     for p in o.data.polygons: p.use_smooth=len(p.vertices)==4
     return finish(name,loc,m,b)
-def ring(name,loc,r,t,m):
-    bpy.ops.mesh.primitive_torus_add(major_segments=28,minor_segments=6,major_radius=r/1000,minor_radius=t/1000)
+def ring(name,loc,r,t,m,n=28,k=6):
+    bpy.ops.mesh.primitive_torus_add(major_segments=n,minor_segments=k,major_radius=r/1000,minor_radius=t/1000)
     o=bpy.context.object
     o.data.transform(Matrix.Rotation(math.pi/2,4,'X'))
     for p in o.data.polygons: p.use_smooth=True
     return finish(name,loc,m)
+def turned(name,profile,m,n=32,sharp=38):
+    """Peça torneada no eixo Z do jogo. Perfil em [z, raio], fechado nas pontas."""
+    verts,faces=[],[]
+    for z,r in profile:
+        for k in range(n):
+            a=2*math.pi*k/n
+            verts.append(xyz((r*math.cos(a),r*math.sin(a),z)))
+    for i in range(len(profile)-1):
+        for k in range(n):
+            j=(k+1)%n
+            faces.append((i*n+k,i*n+j,(i+1)*n+j,(i+1)*n+k))
+    faces+=[tuple(range(n)),tuple(range((len(profile)-1)*n,len(profile)*n))]
+    me=bpy.data.meshes.new(name)
+    me.from_pydata(verts,[],faces)
+    ob=bpy.data.objects.new(name,me)
+    scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active=ob
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=math.radians(sharp))
+    return finish(name,(0,0,0),m)
+def around(ob,a):
+    """Gira a peça em volta do eixo da lanterna."""
+    ob.data.transform(Matrix.Translation(ob.location))
+    ob.location=(0,0,0)
+    ob.data.transform(Matrix.Rotation(-a,4,'Y'))
+    return ob
 group=mask=collection('01  Respirador')
 ell('Capuz',(0,9,25),(143,185,161),hood)
 ell('Gola',(0,-123,19),(167,86,160),hood)
@@ -105,43 +136,44 @@ box('Suporte',(0,117,-135),(106,52,48),rubber,9)
 box('Placa',(0,117,-162),(85,30,10),orange,4)
 box('Etiqueta',(0,117,-169),(43,13,6),cream,1)
 group=light=collection('02  Lanterna')
-disk('Empunhadura',(0,0,-4),27,147,rubber,2)
-for i in range(7): disk('Friso',(0,0,-64+19*i),28.5,5,graphite,.6)
-box('Bloco óptico',(0,0,-125),(111,105,103),orange,14)
-box('Para-choque',(0,0,-172),(122,115,25),rubber,8)
-box('Aro',(0,0,-184),(107,100,6),steel,3)
-disk('Óptica',(0,0,-188),46,6,black,1,32)
-disk('Lente',(0,0,-191),41,2,cream,0,32)
-box('Proteção traseira',(0,0,-78),(109,104,15),graphite,6)
-disk('Gaxeta',(0,0,-69),37,12,rubber,2)
-for s in [-1,1]:
-    box('Painel',(s*55,0,-122),(5,67,60),graphite,2)
-    for j in range(-2,3):
-        box('Aleta',(s*58,j*11,-122),(4,5,44),black,1)
-    for y in [-36,36]:
-        disk('Parafuso',(s*39,y,-69),5,5,steel,.5,8)
-        disk('Sextavado',(s*39,y,-66),2.6,2,black,0,6)
-    box('Longarina',(s*34,53,-124),(8,6,68),graphite,2)
-box('Botão',(0,54,-118),(37,8,39),rubber,4)
-box('Acionador',(0,60,-118),(30,6,26),red,2)
-for i in [-1,0,1]: box('Ranhura',(0,63,-118+i*6),(22,2,2),rubber,.4)
-box('Bateria',(0,0,68),(73,72,42),orange,8)
-box('Base',(0,0,89),(77,74,12),rubber,5)
-box('Visor',(0,0,95),(59,34,4),steel,2)
+# Cabo levemente abaulado, com frisos arredondados.
+turned('Empunhadura',[(-80,25),(-70,28),(-30,27),(10,26.5),(45,28),(62,30)],rubber,28)
+for i in range(7): ring('Friso',(0,0,-52+16*i),27.4,2.1,graphite,24,4)
+# Cabeça em sino.
+turned('Gaxeta',[(-66,28),(-68,35),(-76,37),(-80,37)],graphite,28)
+turned('Bloco óptico',[(-76,33),(-80,40),(-90,49),(-102,54),(-118,56),(-150,57),(-168,57)],orange,40)
+for z in (-92,-99,-106): ring('Aleta',(0,0,z),{-92:49.5,-99:52.5,-106:54.2}[z],1.7,graphite,32,4)
+turned('Para-choque',[(-153,55),(-155,60),(-159,62.5),(-176,62.5),(-183,60),(-187,55),(-187,49),(-180,47)],rubber,40)
+for k in range(8): around(box('Garra',(0,62,-167),(20,5,19),rubber,1.5),k*math.pi/4+math.pi/8)
+turned('Aro',[(-180,50),(-188,50),(-189.5,48.5),(-189.5,45.5),(-182,45)],steel,40)
+disk('Óptica',(0,0,-187),46,6,black,0,40)
+disk('Lente',(0,0,-190.5),41,2,cream,0,40)
+# Botão no alto da cabeça.
+box('Botão',(0,55,-128),(31,9,42),rubber,4)
+disk('Acionador',(0,60.5,-128),11,5,red,1.6,24,'Y')
+for i in [-1,0,1]: box('Ranhura',(0,63,-128+i*5),(13,1.4,1.8),rubber,.4)
+for s in [-1,1]: disk('Parafuso',(s*9,59,-145),2.4,2,steel,.4,8,'Y')
+# Bateria roscada, com a tampa do visor.
+turned('Colar',[(40,28),(43,34),(49,36),(52,36)],graphite,32)
+turned('Bateria',[(48,34),(51,38),(56,39.5),(80,39.5),(84,38.5)],orange,36)
+turned('Base',[(80,38),(82,41.5),(86,42.5),(92,42),(95,39),(95,34)],rubber,36)
+for k in range(12): around(box('Serrilha',(0,42,88),(8,3,9),graphite,.9),k*math.pi/6)
+box('Visor',(0,0,94.5),(59,34,5),steel,3)
 box('LCD',(0,0,97),(54,29,3),black,1)
 for s in [-1,1]:
-    for j in [-1,1]: disk('Parafuso',(s*28,j*26,95),3,2,steel,.4,8)
-    box('Canto',(s*28,33,66),(11,7,31),graphite,2)
-box('Chapa',(0,37,67),(34,3,23),cream,1)
-for j in range(-2,3): box('Aviso',(j*5,39,67),(2,1,16),black,0,.26)
+    for j in [-1,1]: disk('Parafuso',(s*17,j*26,95),3,2,steel,.4,8)
+box('Chapa',(0,39,67),(25,3,19),cream,1)
+for j in range(-2,3): box('Aviso',(j*4,40.6,67),(1.8,.8,13),black,0,.26)
 bpy.context.view_layer.update()
 
 # Compact indexed mesh for synchronous startup, including file:// builds.
-# 3 int16 coordinates (0.01 mm), 3 signed normals and sRGB colour per vertex.
+# Same streams as the characters: 0.01 mm steps, one colour per vertex.
+root=Path(__file__).resolve().parent.parent
+sys.path.insert(0,str(root/'art'))
+import kit
 def pack(c):
-    buf=bytearray()
     lookup={}
-    indices=[]
+    pos,nor,col,faces=[],[],[],[]
     deps=bpy.context.evaluated_depsgraph_get()
     for obj in c.objects:
         ev=obj.evaluated_get(deps)
@@ -149,22 +181,24 @@ def pack(c):
         mesh.calc_loop_triangles()
         m=ev.matrix_world
         rot=m.to_3x3().inverted().transposed()
-        col=materials[obj.data.materials[0].name]
+        rgb=materials[obj.data.materials[0].name]
+        tint=[(v/255/12.92 if v<=10 else ((v/255+.055)/1.055)**2.4) for v in rgb]
         for tri in mesh.loop_triangles:
+            face=[]
             for i in tri.loops:
-                x,y,z=m@mesh.vertices[mesh.loops[i].vertex_index].co
-                a,b,d=(rot@mesh.corner_normals[i].vector).normalized()
-                raw=struct.pack('<3h3b3B',*[round(v*100000) for v in (x,z,-y)],*[round(v*127) for v in (a,d,-b)],*col)
-                if raw not in lookup:
-                    lookup[raw]=len(lookup)
-                    buf.extend(raw)
-                indices.append(lookup[raw])
+                p=kit.J(m@mesh.vertices[mesh.loops[i].vertex_index].co)
+                n=kit.J((rot@mesh.corner_normals[i].vector).normalized())
+                key=(*(round(v*100000) for v in p),*(round(v*127) for v in n),*rgb)
+                if key not in lookup:
+                    lookup[key]=len(pos)
+                    pos.append(p); nor.append(n); col.append(tint)
+                face.append(lookup[key])
+            if len(set(face))==3: faces.append(face)
         ev.to_mesh_clear()
-    print(c.name,len(lookup),'vertices',len(indices)//3,'triangles')
-    return base64.b64encode(struct.pack('<I',len(lookup))+buf+struct.pack('<%dH'%len(indices),*indices)).decode()
-js='// Generated by scripts/equipment.py. Blender source dimensions are in millimetres.\n'
-for name,c in [('respirator',mask),('torch',light)]:
-    js+='export const '+name+' = "'+pack(c)+'";\n'
-(Path(__file__).resolve().parent.parent/'src'/'equipment-data.js').write_text(js,encoding='utf8')
+    print(c.name,len(pos),'vertices',len(faces),'triangles')
+    part=kit.Part(c.name,pos,nor,faces)
+    part.color=col
+    return kit.pack([part],colors=True,unit=.00001)
+kit.write(root/'src'/'equipment-data.js','scripts/equipment.py',{'respirator':pack(mask),'torch':pack(light)})
 for obj in light.objects: obj.location.x+=.35
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'kit.blend'),compress=True)

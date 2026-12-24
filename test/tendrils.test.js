@@ -10,13 +10,15 @@ test("Tentáculos se movem com a figura parada, sem soltar as raízes ou depende
     return seed / 4294967296;
   });
   const { enemy, pose } = createSlender();
-  const arms = enemy.children.filter(mesh => mesh.isSkinnedMesh);
+  const chest = enemy.getObjectByName("chest");
+  const arms = chest.children.filter(mesh => mesh.isSkinnedMesh);
   assert.equal(arms.length, 6);
   function sample(time) {
     pose(0, 0, time, 0.5);
     enemy.updateMatrixWorld(true);
     return arms.map(({ skeleton: { bones } }) => ({
-      root: bones[0].getWorldPosition(new Vector3()),
+      // A raiz acompanha a respiração do peito, sem deslizar sobre as costas.
+      root: chest.worldToLocal(bones[0].getWorldPosition(new Vector3())),
       tip: bones.at(-1).getWorldPosition(new Vector3()),
     }));
   }
@@ -27,7 +29,7 @@ test("Tentáculos se movem com a figura parada, sem soltar as raízes ou depende
   for (let frame = 1; frame <= 240; frame++) {
     const current = sample(frame / 60);
     current.forEach(({ root, tip }, i) => {
-      assert.deepEqual(root, start[i].root);
+      assert.ok(root.distanceTo(start[i].root) < 1e-9);
       const step = tip.distanceTo(prev[i].tip);
       assert.ok(step < 0.15);
       travel[i] += step;

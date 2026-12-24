@@ -5,3 +5,6 @@ dist/
 .env
 .env.*
 instrucoes.md
+__pycache__/
+Slender-Personagens.blend
+Slender-Personagens.blend1

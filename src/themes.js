@@ -7,73 +7,11 @@ import { sedan, roadLights, stationSign } from "./roadside.js";
 // Ponto na base da parede, do lado do caminho, deslocado d metros.
 const base = (add, x, z, side, d = 1.95) => [add.center(x) + side[0] * d, add.center(z) + side[1] * d];
 
+// Sedã ou perua de art/props.py. A ordem dos materiais é a das faixas exportadas.
 function highwayCar(add, x, z, body, m, wagon) {
-  const { length, width, height } = sedan;
-  const half = length / 2;
-  const box = (w, h, d, dx, y, dz, material) =>
-    add.box(w, h, d, x + dx, y, z + dz, material);
-  const roofX = wagon ? -0.56 : -0.18, roofW = wagon ? 2.66 : 1.87;
-  const cabinX = wagon ? -0.43 : -0.18;
   add.card(5.15,2.48,x,.016,z,m.shade,-Math.PI/2);
-  box(length - 0.3, 0.17, width - 0.24, 0, 0.31, 0, m.tire);
-  add.taper(x, 0.59, z, length - 0.12, 0.48, width - 0.08, length, width, 0, body);
-  add.taper(x, 0.9, z, length, 0.14, width, length - 0.26, width - 0.13, -0.025, body);
-  add.taper(x + cabinX, 1.195, z, wagon ? 3.18 : 2.68, 0.45, 1.7, roofW, 1.48, roofX - cabinX, m.glass);
-  add.taper(x + roofX, height - 0.035, z, roofW + 0.06, 0.07, 1.53, roofW - 0.09, 1.42, 0, body);
-  for (let i = 0; i < 4; i++)
-    box(0.025, 0.012, 0.88, half + 0.03, 0.65 + i * 0.047, 0, m.metal);
-  for (const side of [-1, 1]) {
-    const edge = side * half;
-    // Frisos, vinco do capô, lanternas e molduras dos para-lamas.
-    box(1.06, .011, .018, 1.62, .974, side*.69, m.pole);
-    box(4.23, .067, .045, 0, .38, side*.888, m.tire);
-    box(.14, .105, .016, -1.85, .751, side*.921, m.pole);
-    box(.118, .085, .018, -1.85, .751, side*.923, body);
-    if (wagon) box(.065,.46,.035,-1.12,1.193,side*.8,m.tire);
-    for(const dx of [-1.43,1.43]) {
-      for(let k=0;k<7;k++) {
-        const a = (k+.5)*Math.PI/7;
-        add.tilt(.18,.046,.089,x+dx+.38*Math.cos(a),.345+.38*Math.sin(a),z+side*.93,
-          m.tire,0,0,a-Math.PI/2);
-      }
-    }
-    // Vidros inclinados, para-choques, grade e placas.
-    const endX = cabinX + side * (wagon ? 1.59 : 1.34);
-    for (const face of [-1,1])
-      add.limb([x + endX, 0.97, z + face * 0.85], [x + roofX + side * roofW / 2, 1.42, z + face * 0.74], 0.052, 0.043, body);
-    if (wagon) {
-      box(2.32, 0.045, 0.055, roofX, 1.57, side * 0.61, m.metal);
-      for (const k of [-1,1]) box(0.09, 0.1, 0.055, roofX + k, 1.52, side * 0.61, m.tire);
-    }
-    add.tilt(0.105, 0.47, 0.035, x - 0.24, 1.195, z + side * 0.8, m.tire, -side * 0.24);
-    box(2.63, 0.028, 0.03, -0.18, 0.964, side * 0.86, m.metal);
-    add.limb([x + 1.15, 0.996, z + side * 0.7], [x + 1.07, 1.07, z + side * 0.1], 0.015, 0.014, m.tire);
-    box(0.14, 0.16, width + 0.03, edge, 0.43, 0, m.tire);
-    box(0.05, 0.22, 0.96, edge, 0.72, 0, m.tire);
-    box(0.04, 0.13, 0.43, edge + side * 0.04, 0.67, 0, m.lineWhite);
-    for (const end of [-1, 1]) {
-      box(.078,.223,.418,edge,.737,end*.681,m.tire);
-      box(.088,.163,.355,edge,.746,end*.681,side > 0 ? m.headlamp : m.tail);
-      box(.093,.14,.018,edge,.746,end*.702,m.pole);
-      box(.078,.069,.223,edge,.512,end*.625,side > 0 ? m.metal : m.tail);
-      box(0.07, 0.17, 0.08, edge, 0.76, end * 0.9, m.bollard);
-      const axle = x + end * 1.43;
-      add.cyl(0.345, 0.26, axle, 0.345, z + side * 0.86, m.tire, Math.PI / 2, 0, 14);
-      add.cyl(0.21, 0.03, axle, 0.345, z + side * 0.995, m.metal, Math.PI / 2, 0, 12);
-      add.cyl(0.09, 0.04, axle, 0.345, z + side * 1.01, m.pole, Math.PI / 2);
-      box(0.17, 0.04, 0.035, end * 0.51 - 0.42, 0.84, side * 0.93, m.metal);
-      for (let i = 0; i < 6; i++) {
-        const angle = i * Math.PI / 3;
-        add.cyl(0.034, 0.025, axle + 0.151 * Math.sin(angle), 0.345 + 0.151 * Math.cos(angle), z + side * 1.012, m.tire, Math.PI / 2);
-      }
-    }
-    box(0.16, 0.12, 0.26, 0.72, 1.02, side * 0.95, body);
-    box(0.03, 0.09, 0.18, 0.635, 1.02, side * 0.97, m.metal);
-    box(0.016, 0.49, 0.028, -0.24, 0.66, side * 0.92, m.tire);
-    for (const offset of [-1.1, 0.79])
-      box(0.017, 0.49, 0.028, offset, 0.66, side * 0.92, m.tire);
-    box(2.12, 0.055, 0.03, 0, 0.57, side * 0.92, m.tire);
-  }
+  add.figure(wagon ? "wagon" : "sedan", x, 0, z, 0,
+    [body, m.glass, m.tire, m.metal, m.headlamp, m.tail, m.bollard, m.lineWhite], true);
 }
 
 export function parkedCar(add, x, z, column, m, snow) {
@@ -81,10 +19,11 @@ export function parkedCar(add, x, z, column, m, snow) {
   const body = [m.pearl, m.carRed, m.carBlue, m.drum, m.metal][(column + Math.floor(z)) % 5];
   highwayCar(add, x, z, body, m, wagon);
   if (snow) {
-    add.taper(x + (wagon ? -.56 : -.18),1.56,z,wagon ? 2.79 : 2, .18,1.61,wagon ? 2.38 : 1.63,1.32,.05,m.snowCap);
-    add.taper(x+1.65,1.03,z,1.12,.14,1.74,.91,1.56,-.05,m.snowCap);
+    // Do vidro traseiro ao para-brisa, pendendo um pouco sobre as portas.
+    add.cushion(x + (wagon ? -.58 : -.22),1.40,z,wagon ? 2.42 : 1.72,.21,1.50,m.snowCap);
+    add.cushion(x+1.66,.905,z,.98,.14,1.50,m.snowCap,.07);
     for (const side of [-1,1]) {
-      for (let i=-2;i<=2;i++) add.blob(.55+.15*Math.cos(i+z),x+i*.85,.06,z+side*.83,m.snowCap,1.45);
+      add.cushion(x+.12*side,-.02,z+side*1.02,4.5,.40,.95,m.snowCap,0,true);
       for (const k of [-1,1]) add.cone(.043,.27,x+k*.74,1.33,z+side*.757,m.ice,5);
     }
   } else {
@@ -250,7 +189,7 @@ export const THEMES = {
       add.box(0.34, 0.07, 1.3, patrol, 1.52, c(4), mats.tire);
       for (const side of [-1, 1]) {
         add.box(0.31, 0.14, 0.55, patrol, 1.62, c(4) + side * 0.34, side > 0 ? mats.pump : mats.prodC);
-        add.box(4.49, 0.17, 0.025, patrol, 0.73, c(4) + side * 0.92, mats.carBlue);
+        add.box(3.5, 0.15, 0.025, patrol, 0.70, c(4) + side * 0.905, mats.carBlue);
       }
       // A copa usa uma semente separada para não deslocar os troncos da física.
       const branches = rng(47219);
@@ -274,25 +213,11 @@ export const THEMES = {
             add.box(3.2, 0.25, 2.4, cx, 0.125, cz, mats.curb);
             add.box(0.35, 5.0, 0.35, cx, 2.6, cz, mats.canopy);
             for (const d of [-0.95, 0.95]) {
-              add.box(0.7, 1.7, 0.55, cx + d, 1.1, cz, mats.pump);
-              add.box(0.5, 0.35, 0.57, cx + d, 1.55, cz, mats.screen);
-              add.box(0.72, 0.2, 0.57, cx + d, 1.95, cz, mats.canopy);
-              const px = cx + d;
-              add.box(0.56, 0.13, 0.58, px, 1.16, cz, mats.metal);
-              add.box(0.43, 0.21, 0.59, px, 1.57, cz, mats.dial);
-              for (const offset of [-0.15, 0, 0.15])
-                add.box(0.085, 0.06, 0.6, px + offset, 1.16, cz, mats.tire);
-              const side = Math.sign(d);
-              const hose = [[0.34, 1.79], [0.55, 1.61], [0.62, 0.66],
-                [0.58, 0.43], [0.43, 0.36], [0.27, 0.51], [0.26, 1.02]]
-                .map(([u, y], i) => [px + u * side, y, cz - Math.min(i * 0.1, 0.34)]);
-              for (let i = 1; i < hose.length; i++)
-                add.limb(hose[i - 1], hose[i], 0.026, 0.026, mats.tire);
-              add.tilt(0.1, 0.26, 0.1, px + side * 0.23, 1.07, cz - 0.35, mats.prodD, 0, 0, side * 0.45);
-              add.box(0.74, 0.1, 0.6, px, 0.38, cz, mats.tire);
+              add.figure("pump", cx + d, 0, cz, d > 0 ? 0 : Math.PI,
+                [mats.pump, mats.dial, mats.tire, mats.metal, , , mats.prodD, mats.canopy]);
             }
             for (const [ex, ez] of [[-1.5, -1.1], [1.5, -1.1], [-1.5, 1.1], [1.5, 1.1]])
-              add.cyl(0.11, 0.9, cx + ex, 0.45, cz + ez, mats.bollard, 0, 0, 8);
+              add.cyl(0.11, 0.9, cx + ex, 0.45, cz + ez, mats.bollard, 0, 0, 14);
           } else if (v === "C") {
             highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats, x % 2 === 0);
           } else if (v === "A") {
@@ -511,14 +436,14 @@ export const THEMES = {
         deadTree(add, cx, cz, random, { deadwood: mats.ice }, tall * 0.8);
       } else if (roll < 0.85) {
         add.blob(1.25,cx,.43,cz,mats.rock);
-        add.blob(1.23,cx,.9,cz,mats.snowCap,1.7);
+        add.drift(1.23,cx,.9,cz,mats.snowCap,1.7);
       }
       if (!side) return;
       const [bx, bz] = base(add, x, z, side, 1.5),
         detail = random(),
         yaw = Math.atan2(side[1], -side[0]);
       if (detail < 0.12) {
-        add.blob(.81,bx,.17,bz,mats.snowCap,1.25);
+        add.drift(.81,bx,.17,bz,mats.snowCap,1.25);
         add.blob(.52,bx+side[1]*.64,.1,bz+side[0]*.64,mats.ice,1.2);
       } else if (detail < 0.4) {
         // Cerca quebrada.
@@ -655,17 +580,7 @@ export function officeProp(add, x, z, roll, mats, side, height) {
   const piece = (w,h,d,u,y,v,m,rz=0) =>
     add.tilt(w,h,d,bx+side[1]*u+side[0]*v,y,bz-side[0]*u+side[1]*v,m,0,yaw,rz);
   if (roll < 0.18) {
-    // Seat, back and five casters tied to one swivel column.
-    piece(.52,.09,.48,0,.47,0,mats.chair);
-    piece(.49,.41,.079,0,.81,-.205,mats.chair);
-    piece(.085,.39,.06,0,.6,-.19,mats.metal);
-    add.cyl(.046,.37,bx,.27,bz,mats.metal,0,0,7);
-    for(let i=0;i<5;i++) {
-      const a=i*2*Math.PI/5;
-      const px=bx+.276*Math.cos(a), pz=bz+.276*Math.sin(a);
-      add.limb([bx,.13,bz],[px,.071,pz],.032,.023,mats.metal);
-      add.cyl(.048,.061,px,.048,pz,mats.chair,0,0,6);
-    }
+    add.figure("chair", bx, 0, bz, yaw, [, , mats.chair, mats.metal]);
   } else if (roll < 0.34) {
     // Quatro gavetas, uma aberta com pastas suspensas.
     piece(.63,1.45,.55,0,.725,0,mats.cabinet);
