@@ -1,8 +1,8 @@
-name: Conferir a publicação
+name: Conferir o jogo
 on:
   push:
     branches: [main]
-    paths: [index.html, art/live.mjs]
+    paths: [index.html, "src/**", art/live.mjs, package-lock.json, .github/workflows/site-check.yml]
 permissions:
   contents: read
 jobs:
@@ -16,5 +16,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
       - run: npm install --ignore-scripts --no-save --package-lock=false playwright-core@1.55.0
-      - run: node art/live.mjs https://slender.feilen.tech/ limiar-routes-2
+      # O Cloudflare barra as máquinas do GitHub no endereço público, então o
+      # teste abre o jogo montado aqui mesmo.
+      - run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          node art/live.mjs http://127.0.0.1:4173/ limiar-routes-2
