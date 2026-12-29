@@ -1,3 +1,5 @@
+import { groundLight } from "./relief.js";
+import { nightSky, puddles, leafScatter } from "./night.js";
 import { powerLines, motes } from "./air.js";
 import { sceneryPlan } from "./sceneryPlan.js";
 import { installScenery, motors } from "./scenery.js";
@@ -300,6 +302,8 @@ export function createWorld(host) {
     return thin >= .1 && long >= .4 && long <= 2.4 ? softBox(w, h, d, Math.min(.03, thin * .16)) : new T.BoxGeometry(w, h, d);
   }
   const kind = MAP.theme.kind;
+  const sky = theme?.outdoor ? nightSky(scene, kind) : null;
+  const reflection = ["market", "garage"].includes(kind) ? puddles(scene, camera, renderer, kind) : null;
   const door = mountPoint(...EXIT);
   const wallX = EXIT[0] - Math.round(Math.sin(door.yaw));
   const wallZ = EXIT[1] - Math.round(Math.cos(door.yaw));
@@ -829,6 +833,7 @@ export function createWorld(host) {
       props.needle,
       props.needleSnow,
     ]);
+  for (const leaf of [props.leaf, props.leafDark, props.needle]) leafScatter(leaf);
   const leaves =
     kind === "forest"
       ? createLeaves(scene, {
@@ -861,36 +866,18 @@ export function createWorld(host) {
   scene.add(avatar.root);
   // Materiais do cenário que escurecem quando a luz cai.
   const powered = [];
+  // The battery powers the beam independently of the building's circuit.
+  const mainsLevel = { value: 1 };
+  const lamp = { flashPower: flash, flashDirection: direction, lampOrigin, mainsLevel };
+  const lighting = groundLight(kind, boxes, PLAN[0].length*TILE, PLAN.length*TILE, lamp, reflection);
   for (const [type, list] of Object.entries(geos)) {
     if (!list.length) continue;
     const material = new T.MeshBasicMaterial({
       map: tex[type],
       vertexColors: true,
     });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.flashPower = flash;
-      shader.uniforms.flashDirection = direction;
-      shader.uniforms.lampOrigin = lampOrigin;
-      shader.vertexShader =
-        "varying vec3 lampPosition;\n" +
-        shader.vertexShader.replace(
-          "#include <worldpos_vertex>",
-          "#include <worldpos_vertex>\nlampPosition=(modelMatrix*vec4(transformed,1.)).xyz;",
-        );
-      shader.fragmentShader =
-        "varying vec3 lampPosition; uniform float flashPower; uniform vec3 lampOrigin; uniform vec3 flashDirection;\n" +
-        shader.fragmentShader.replace(
-          "#include <color_fragment>",
-          `vec3 paperColor=diffuseColor.rgb;
-        #include <color_fragment>
-        vec3 delta=lampPosition-lampOrigin;
-        float alignment=dot(normalize(delta),flashDirection);
-        float cone=.54*smoothstep(.82,.975,alignment)+.73*smoothstep(.965,.997,alignment);
-        diffuseColor.rgb+=paperColor*vec3(1.,.97,.84)*flashPower*cone/(1.+dot(delta,delta)*.09);`,
-        );
-    };
-    addScenery(scene, material, list, multiDraw);
-    powered.push(material);
+    lighting.apply(material, type);
+    addScenery(scene, material, list, multiDraw, ["wall","store","ceiling"].includes(type));
   }
   function panel(w, h, x, y, z, yaw, material) {
     const mesh = new T.Mesh(new T.PlaneGeometry(w, h), material);
@@ -907,7 +894,6 @@ export function createWorld(host) {
   }
   const pin = new T.CylinderGeometry(.012, .009, .013, 8).rotateX(Math.PI/2);
   const pinHead = mat(0x99291b);
-  const paperLight = { value: 1 };
   // Troncos, quadros e postes existem em todos os lugares possíveis. Os que não
   // recebem uma folha ficam vazios: é preciso chegar perto para saber.
   SITES.forEach(([x, z], i) => {
@@ -935,18 +921,27 @@ export function createWorld(host) {
     );
     // A faint paper silhouette remains readable when the power cuts out.
     sheet.material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, { flashPower: flash, flashDirection: direction, lampOrigin, paperLight });
+      Object.assign(shader.uniforms, lamp);
       shader.vertexShader = "varying vec3 sheetPos;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\nsheetPos=(modelMatrix*vec4(position,1.)).xyz;"
       );
-      shader.fragmentShader = "varying vec3 sheetPos; uniform vec3 lampOrigin, flashDirection; uniform float flashPower, paperLight;\n" +
+      shader.fragmentShader = "varying vec3 sheetPos; uniform vec3 lampOrigin, flashDirection; uniform float flashPower, mainsLevel;\n" +
         shader.fragmentShader.replace("#include <color_fragment>", `
           #include <color_fragment>
           vec3 ray = sheetPos - lampOrigin;
           float beam = smoothstep(.69,.95,dot(normalize(ray), flashDirection));
           float bounce = flashPower * beam / (1. + dot(ray,ray)*.115);
-          diffuseColor.rgb *= clamp(vec3(paperLight * .48) + vec3(1.,.965,.9)*bounce*.58, .08, 1.12);
+          // A narrow diffusion kernel under the paper fibres. Ink absorbs
+          // most of the scattered light, preserving the pen strokes.
+          vec2 stepUV=vec2(.005,.00375);
+          vec3 spread=.25*(texture2D(map,vMapUv+vec2(stepUV.x,0.)).rgb+
+                           texture2D(map,vMapUv-vec2(stepUV.x,0.)).rgb+
+                           texture2D(map,vMapUv+vec2(0.,stepUV.y)).rgb+
+                           texture2D(map,vMapUv-vec2(0.,stepUV.y)).rgb);
+          vec3 fibres=sqrt(max(vec3(0.),spread*diffuseColor.rgb));
+          diffuseColor.rgb=mix(diffuseColor.rgb,fibres,vec3(.14,.095,.054)*min(1.,bounce));
+          diffuseColor.rgb *= clamp(vec3(mainsLevel * .48) + vec3(1.,.965,.9)*bounce*.58, .08, 1.12);
         `);
     };
     const tack = new T.Mesh(pin, pinHead);
@@ -1014,7 +1009,7 @@ export function createWorld(host) {
     flickerUntil = 0,
     flickering = false;
   function shade(scale) {
-    paperLight.value = scale;
+    mainsLevel.value = scale;
     for (const m of powered) {
       if (!m.userData.base) m.userData.base = m.color.clone();
       m.color.copy(m.userData.base).multiplyScalar(scale);
@@ -1042,12 +1037,9 @@ export function createWorld(host) {
   }
   function setPower(on) {
     poweredOn = on;
-    paperLight.value = on ? 1 : .18;
+    sky?.(on);
+    shade(on ? 1 : .18);
     flickering = false;
-    for (const m of powered) {
-      if (!m.userData.base) m.userData.base = m.color.clone();
-      m.color.copy(m.userData.base).multiplyScalar(on ? 1 : 0.18);
-    }
     for (const c of [scene.fog.color, scene.background]) {
       if (!c.base) c.base = c.clone();
       c.copy(c.base).multiplyScalar(on ? 1 : 0.25);
@@ -1062,8 +1054,7 @@ export function createWorld(host) {
     frame.geometry.rotateY(door.yaw).translate(door.x,0,door.z);
     frame.material.dispose();
     frame.material = new T.MeshBasicMaterial({ vertexColors: true });
-    lightProps(frame.material, flash, direction, lampOrigin);
-    powered.push(frame.material);
+    lightProps(frame.material, lamp);
     scene.add(frame);
   }
   const ahead = new T.Vector3(Math.sin(door.yaw), 0, Math.cos(door.yaw));
@@ -1096,14 +1087,16 @@ export function createWorld(host) {
     intake(add, { ...props, cabinet: mat(0x938c70, wear.steel) }, breaker,
       text => mat(0xffffff,sign(text,"#21332e","#f4dc96",576)), scenery.walls);
   }
+  const mirrored = new Set([props.sodium, props.canopy, props.stripe, props.pump, props.carRed,
+    props.carBlue, props.pearl, props.drum, props.glass, props.pole, machinery]);
   for (const [material, list] of boxes) {
     if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
-      lightProps(material, flash, direction, lampOrigin);
-    powered.push(material);
-    addScenery(scene, material, list, multiDraw);
+      lightProps(material, lamp);
+    else powered.push(material);
+    addScenery(scene, material, list, multiDraw, mirrored.has(material));
   }
   const rotate = ["garage","office","snow"].includes(kind) ? motors(machinery) : null;
-  const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,direction,rng,kind==="forest");
+  const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,direction,rng,kind);
   const { enemy, pose, formed } = createSlender();
   scene.add(enemy);
   const mist = slenderMist(scene, scene.fog.density, kind === "snow");
@@ -1210,6 +1203,8 @@ export function createWorld(host) {
       head.rotation.y += (want - head.rotation.y) * (snap ? 1 : Math.min(1, dt * 1.5));
       head.rotation.z = Math.sin(t * 0.8) * 0.12 + (Math.sin(t * 13) > 0.995 ? 0.5 : 0);
     }
+    lighting.update(enemy, formed.value);
+    reflection?.update(now, renderScale, poweredOn);
     renderer.render(scene, camera);
   }
   const aim = new T.Vector3();
@@ -1243,7 +1238,7 @@ export function createWorld(host) {
     render,
     syncDoors,
     adapt,
-    renderTape: createTapePass(renderer, render),
+    renderTape: createTapePass(renderer, render, camera, lamp, kind),
     resize,
   };
 }

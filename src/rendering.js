@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Keep rarely used materials in a single draw. Split dense batches spatially
 // so the camera can reject whole sectors behind it or beyond the fog.
-export function addScenery(scene, material, parts, multiDraw) {
+export function addScenery(scene, material, parts, multiDraw, reflect = false) {
   const sectorSize = multiDraw ? 10.8 : 21.6;
   const sectors = new Map();
   let vertices = 0;
@@ -32,6 +32,7 @@ export function addScenery(scene, material, parts, multiDraw) {
     const indices = parts.reduce((sum, part) => sum + part.index.count, 0);
     batch = new T.BatchedMesh(sectors.size, vertices, indices, material);
     batch.sortObjects = false;
+    if (reflect) batch.layers.enable(1);
     scene.add(batch);
   }
   for (const group of sectors.values()) {
@@ -46,6 +47,7 @@ export function addScenery(scene, material, parts, multiDraw) {
     }
     const mesh = new T.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
+    if (reflect) mesh.layers.enable(1);
     scene.add(mesh);
   }
   for (const part of parts) part.dispose();

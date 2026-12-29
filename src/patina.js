@@ -79,18 +79,18 @@ export function propTextures(canvasTexture, rng, garage) {
 }
 
 // Luz direcional por face e facho da lanterna sobre os lotes de objetos.
-export function lightProps(material, flash, direction, lampOrigin) {
+export function lightProps(material, lamp) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => "prop:" + key;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { flashPower:flash, flashDirection:direction, lampOrigin });
+    Object.assign(shader.uniforms, lamp);
     shader.vertexShader = "varying vec3 propPos, propNormal;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>",
       "#include <begin_vertex>\npropPos=position; propNormal=normal;"
     );
-    shader.fragmentShader = "varying vec3 propPos, propNormal; uniform float flashPower; uniform vec3 flashDirection, lampOrigin;\n" +
+    shader.fragmentShader = "varying vec3 propPos, propNormal; uniform float flashPower, mainsLevel; uniform vec3 flashDirection, lampOrigin;\n" +
       shader.fragmentShader.replace("#include <color_fragment>", `
         #include <color_fragment>
         vec3 delta = propPos - lampOrigin;
@@ -100,6 +100,6 @@ export function lightProps(material, flash, direction, lampOrigin) {
         float beam = .54*smoothstep(.82,.975,alignment)+.73*smoothstep(.965,.997,alignment);
         float incidence = .24 + .76*abs(dot(n,normalize(delta)));
         float ao = .60 + .40*smoothstep(.0,.45,propPos.y);
-        diffuseColor.rgb *= ao*(.49 + .55*facing + vec3(1.,.97,.84)*flashPower*beam*incidence/(1.+dot(delta,delta)*.09));`);
+        diffuseColor.rgb *= ao*(mainsLevel*(.49 + .55*facing) + vec3(1.,.97,.84)*flashPower*beam*incidence/(1.+dot(delta,delta)*.09));`);
   };
 }

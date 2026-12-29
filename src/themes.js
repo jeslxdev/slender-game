@@ -301,7 +301,7 @@ export const THEMES = {
     outdoor: true,
     natural: true,
     background: 0x07090c,
-    fog: [0x0a0f12, 0.075],
+    fog: [0x19262c, 0.075],
     hemi: [0x7f93b8, 0x1f2a1c, 0.75],
     rim: 0.6,
     baseLight: 0.11,

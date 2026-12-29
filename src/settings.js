@@ -5,9 +5,10 @@ const KEY = "limiar.opcoes";
 export const RANGES = {
   look: { label: "Sensibilidade ao olhar", min: 30, max: 250, step: 5, unit: "%" },
   volume: { label: "Volume", min: 0, max: 150, step: 5, unit: "%" },
+  blur: { label: "Desfoque ao girar", min: 0, max: 100, step: 5, unit: "%" },
   light: { label: "Brilho", min: 70, max: 160, step: 5, unit: "%" },
 };
-const defaults = { look: 100, volume: 100, light: 100, level: "normal" };
+const defaults = { look: 100, volume: 100, blur: 45, light: 100, level: "normal" };
 
 /** Corrige valores fora do limite ou de outra versão. */
 export function clean(stored) {

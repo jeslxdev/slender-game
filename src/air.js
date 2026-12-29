@@ -15,31 +15,38 @@ export function powerLines(add, material) {
 
 // World-anchored particles wrap around the eye and only catch the flashlight.
 // Depth testing keeps them behind doors, walls and other scenery.
-export function motes(scene, flash, origin, direction, rng, forest) {
+export function motes(scene, flash, origin, direction, rng, kind) {
   const random = rng(874);
+  const forest = kind === "forest";
+  const outside = forest || kind === "market";
   const geo = new T.BufferGeometry();
   const pos = Float32Array.from({length:(forest?290:460)*3},()=>random()*8);
   geo.setAttribute("position",new T.BufferAttribute(pos,3));
   const time = {value:0};
   const mat = new T.ShaderMaterial({
-    uniforms:{time,flash,origin,direction},
+    uniforms:{time,flash,origin,direction,
+      drift:{value:outside ? .32 : .073},
+      tint:{value:new T.Color(forest ? 0xbfc9a2 : outside ? 0xc5d4db : 0xffdfac)}},
     vertexShader:`
-      uniform float time,flash;
+      uniform float time,flash,drift;
       uniform vec3 origin,direction;
       varying float opacity;
       void main(){
-        vec3 p=position+vec3(.18*sin(time*.47+position.y),-.053*time,.1*cos(time+position.x));
+        float seed=fract(position.x*3.419+position.y);
+        float phase=time*(.32+.27*seed)+position.z;
+        vec3 p=position+vec3(drift*(sin(phase)+time*.43),-.042*time*(.45+seed),.16*cos(phase));
         vec3 delta=mod(p-origin+4.,8.)-4.;
         float dist=length(delta);
-        opacity=.35*flash*smoothstep(.84,.977,dot(normalize(delta),direction))*
+        opacity=(.09+.16*seed)*flash*smoothstep(.84,.977,dot(normalize(delta),direction))*
           smoothstep(.17,.65,dist)*(1.-smoothstep(2.5,4.,dist));
         gl_Position=projectionMatrix*viewMatrix*vec4(origin+delta,1.);
-        gl_PointSize=clamp(4./max(.3,dist),1.,4.);
+        gl_PointSize=clamp((1.8+seed*3.)/max(.3,dist),1.,3.5);
       }`,
     fragmentShader:`
+      uniform vec3 tint;
       varying float opacity;
       void main(){
-        gl_FragColor=vec4(1.,.91,.69,opacity*(1.-smoothstep(.14,.5,length(gl_PointCoord-.5))));
+        gl_FragColor=vec4(tint,opacity*(1.-smoothstep(.14,.5,length(gl_PointCoord-.5))));
       }`,
     transparent:true,depthWrite:false,blending:T.AdditiveBlending
   });

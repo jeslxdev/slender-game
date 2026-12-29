@@ -1,11 +1,41 @@
 import * as T from "three";
 
+// Tint shadows independently from lamp highlights, in display space.
+const grades = {
+  office: [0xc9dfc7,0xfff4c8,.007],
+  garage: [0x97bdd0,0xffd299,.009],
+  market: [0x90b7e2,0xffdbb2,.008],
+  forest: [0x8dcace,0xece6be,.007],
+  snow:   [0x91afd9,0xe6edf8,.004],
+};
+
+// Radians per second, with a dead zone for breathing and footfalls.
+export function turnBlur(out, yaw, pitch, dt, strength) {
+  const dx=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+  const angle=Math.hypot(dx,pitch);
+  if (!(dt>0) || dt>.12 || angle>.65 || angle<.0001 || !strength) return out.set(0,0);
+  const speed=T.MathUtils.smoothstep(angle/dt, .78, 4.2);
+  return out.set(dx,-pitch).multiplyScalar(9*strength*speed/angle);
+}
+
 // The recording covers the camera image. The HUD stays on top of the tape.
-export function createTapePass(renderer, renderWorld) {
+export function createTapePass(renderer, renderWorld, view, lamp, kind) {
+  const [shadows,highlights,haze] = grades[kind] ?? grades.office;
+  let strength=.45, last=NaN, yaw=0, pitch=0;
   const target = new T.WebGLRenderTarget(1, 1);
   target.texture.colorSpace = T.SRGBColorSpace;
+  if (view) target.depthTexture = new T.DepthTexture(1,1);
   const size = new T.Vector2();
   const uniforms = {
+    ...(lamp && {flashPower: lamp.flashPower, flashDirection: lamp.flashDirection}),
+    depthMap: {value:target.depthTexture},
+    shadows: {value:new T.Color(shadows).convertLinearToSRGB()},
+    highlights: {value:new T.Color(highlights).convertLinearToSRGB()},
+    density: {value:haze},
+    blurPixels: {value:new T.Vector2()},
+    offsetEye: {value:new T.Vector3()},
+    viewRotation: {value:new T.Matrix3()},
+    frustum: {value:new T.Vector4()},
     recording: { value: target.texture },
     elapsed: { value: 0 },
     reduced: { value: 0 },
@@ -16,6 +46,7 @@ export function createTapePass(renderer, renderWorld) {
     light: { value: 1 },
   };
   const material = new T.ShaderMaterial({
+    defines: view ? { FIELD_CAMERA: 1 } : {},
     uniforms,
     depthTest: false,
     depthWrite: false,
@@ -23,6 +54,32 @@ export function createTapePass(renderer, renderWorld) {
       void main(){ uvTape=uv; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader: `
       uniform sampler2D recording;
+      #ifdef FIELD_CAMERA
+        uniform sampler2D depthMap;
+        uniform vec3 offsetEye, flashDirection, shadows, highlights;
+        uniform float flashPower, density;
+        uniform mat3 viewRotation;
+        uniform vec4 frustum;
+        uniform vec2 blurPixels;
+        // Integrate along the eye ray, stopping at the first opaque surface.
+        // The lamp is offset from the camera, so the cone moves with the hand.
+        float shaft(vec2 uv) {
+          float depth=texture2D(depthMap,uv).r;
+          float z=frustum.z/(1.-depth*frustum.w);
+          vec3 ray=viewRotation*vec3((uv*2.-1.)*frustum.xy,-1.);
+          float stepLength=min(z,11.)*.2;
+          vec3 stride=ray*stepLength;
+          vec3 point=offsetEye+.5*stride;
+          float sum=0.;
+          for (int i=0;i<5;i++){
+            float d2=dot(point,point);
+            float cone=dot(point,flashDirection)*inversesqrt(max(.0001,d2));
+            sum+=smoothstep(.88,.996,cone)*smoothstep(.04,.38,d2)/(1.+.095*d2);
+            point+=stride;
+          }
+          return sum*stepLength*density*flashPower;
+        }
+      #endif
       uniform float elapsed, reduced, captured, proximity, aspect, echo, light;
       varying vec2 uvTape;
       float noise(vec2 p) {
@@ -42,6 +99,15 @@ export function createTapePass(renderer, renderWorld) {
         uv.x+=pull*mix(.014,.075,damage);
         uv.x+=(noise(vec2(row,frame))-.5)*.009*proximity*(1.-reduced);
         vec3 base=texture2D(recording,uv).rgb;
+        #ifdef FIELD_CAMERA
+          if (dot(blurPixels,blurPixels)>.01 && reduced<.5 && captured<.5) {
+            vec2 drag=blurPixels*pixel*(.28+1.35*length(uv-.5));
+            base=.54*base+.29*texture2D(recording,uv+drag*.45).rgb
+                         +.17*texture2D(recording,uv+drag).rgb;
+          }
+          if (flashPower>.01 && captured<.5)
+            base+=vec3(1.,.90,.71)*shaft(uv)*(.31+base*.45);
+        #endif
         if (echo > 0. && reduced < .5) {
           vec2 offset = vec2(.026 * sin(time * 3.1), .008) * echo;
           base = mix(base, texture2D(recording, uv + offset).rgb, echo * .33);
@@ -53,12 +119,24 @@ export function createTapePass(renderer, renderWorld) {
         vec3 chroma=mix(base-luminance,trail-dot(trail,weights),.45);
         gl_FragColor=vec4(max(vec3(0.),luminance+chroma*mix(.86,.18,damage)),1.);
         #include <colorspace_fragment>
+        #ifdef FIELD_CAMERA
+          if (captured<.5) {
+            vec3 rgb=gl_FragColor.rgb;
+            float luma=dot(rgb,weights);
+            float toe=1.-smoothstep(.045,.42,luma);
+            vec3 tint=mix(shadows,highlights,smoothstep(.10,.52,luma));
+            rgb=mix(vec3(luma),rgb,.88+.12*smoothstep(.2,.6,luma));
+            rgb*=mix(vec3(1.),tint,.46+.21*toe);
+            rgb+=shadows*toe*.026;
+            gl_FragColor.rgb=rgb*(.91+.16*smoothstep(.18,.77,luma));
+          }
+        #endif
         vec2 cell=floor(uvTape/pixel);
         float grain=noise(cell+vec2(frame*43.,frame*7.));
         float scan=.97+.03*cos(3.14159*cell.y);
         float contact=1.-smoothstep(.002,.019,uvTape.y);
         float dropout=contact*step(.78,noise(vec2(floor(cell.x/23.),frame+cell.y)));
-        vec3 tape=gl_FragColor.rgb*scan+(grain-.5)*mix(.082,.16,damage)
+        vec3 tape=gl_FragColor.rgb*scan+(grain-.5)*mix(.057,.16,damage)
                   +roll*.026+dropout*.15;
         if (captured > .5) {
           // Damaged oxide, tracking slip and a cool silver image with red bleed.
@@ -95,6 +173,7 @@ export function createTapePass(renderer, renderWorld) {
   const camera = new T.Camera();
   // Brilho escolhido nas opções: clareia as sombras sem estourar as luzes.
   renderTape.brightness = value => (uniforms.light.value = value);
+  renderTape.blur = value => { strength = value; };
   return renderTape;
   function renderTape(
     elapsed,
@@ -111,9 +190,25 @@ export function createTapePass(renderer, renderWorld) {
     uniforms.echo.value = echo;
     uniforms.proximity.value = proximity;
     uniforms.aspect.value = size.x / size.y;
-    renderer.setRenderTarget(target);
-    renderWorld();
-    renderer.setRenderTarget(null);
+    const previous=renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderWorld();
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    if (view) {
+      const rotation = view.rotation;
+      turnBlur(uniforms.blurPixels.value,rotation.y-yaw,rotation.x-pitch,elapsed-last,
+        reduced || captured || !Number.isFinite(last) ? 0 : strength);
+      yaw=rotation.y;
+      pitch=rotation.x;
+      last=elapsed;
+      uniforms.offsetEye.value.subVectors(view.position,lamp.lampOrigin.value);
+      uniforms.viewRotation.value.setFromMatrix4(view.matrixWorld);
+      const p=view.projectionMatrix.elements;
+      uniforms.frustum.value.set(1/p[0],1/p[5],view.near,1-view.near/view.far);
+    }
     renderer.render(screen, camera);
   }
 }

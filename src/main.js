@@ -319,6 +319,7 @@ function options(back = () => dialog.close()) {
   });
   rangeRows($("ranges"), (key) => {
     if (key === "volume") sound.volume(settings.volume / 100);
+    if (key === "blur") world?.renderTape.blur(settings.blur / 100);
     if (key === "light") {
       shades();
       world?.renderTape.brightness(settings.light / 100);
@@ -352,6 +353,7 @@ function getWorld() {
   if (!world) {
     world = createWorld(viewport);
     world.renderTape.brightness(settings.light / 100);
+    world.renderTape.blur(settings.blur / 100);
   }
   return world;
 }
@@ -1640,7 +1642,8 @@ function draw(alpha) {
   const noise = Math.max(s.interference, glimpse ? 0.19 : 0, echo * 0.1);
   sound.ambience(MAP.theme.kind, s.time, s.power, s.pages.size, noise);
   sound.interference(noise);
-  world.renderTape(s.time, reducedMotion.matches, false, noise, echo);
+  // Include the sub-tick fraction: several frames can share a physics tick.
+  world.renderTape(s.time + alpha*TICK, reducedMotion.matches, false, noise, echo);
 }
 // Continua lendo o controle mesmo quando a simulação está pausada.
 function pollController() {

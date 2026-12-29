@@ -42,8 +42,8 @@ test("Recorde separado por mapa e dificuldade", () => {
 });
 
 test("Opções guardadas são corrigidas antes de usar", () => {
-  assert.deepEqual(clean(null), { look: 100, volume: 100, light: 100, level: "normal" });
+  assert.deepEqual(clean(null), { look: 100, volume: 100, blur: 45, light: 100, level: "normal" });
   assert.deepEqual(clean({ look: 9999, volume: -4, light: "x", level: "dificil" }),
-    { look: 250, volume: 0, light: 100, level: "dificil" });
+    { look: 250, volume: 0, blur: 45, light: 100, level: "dificil" });
   assert.ok(readingTime("a".repeat(86)) > readingTime("a".repeat(35)));
 });
