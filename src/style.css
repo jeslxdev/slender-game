@@ -108,14 +108,36 @@ footer,
   pointer-events: auto;
   touch-action: pan-y;
 }
+/* Em ecrãs largos o painel fica ao lado, para se ver a cara do atendente. */
+@media (min-width: 860px) {
+  #shop {
+    left: 24%;
+  }
+}
 #shop button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   min-height: 36px;
   border-bottom: 1px solid #ffffff22;
   text-align: left;
   color: inherit;
   font: inherit;
+}
+#shop img {
+  height: 40px;
+  margin: 3px 0;
+  image-rendering: auto;
+}
+#shop button span {
+  flex: 1;
+}
+#shop button small {
+  display: block;
+}
+#shop button i {
+  font-size: 13px;
 }
 #shop button:hover, #shop button:focus-visible {
   background: #ffffff12;

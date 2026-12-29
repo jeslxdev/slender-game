@@ -1,6 +1,7 @@
 // Rodovia 47. The existing solid tiles enclose the counters and displays.
 // Keep the opening at column 13 and the page on column 14 unobstructed.
 import { TILE, HEIGHT, center } from "./level.js";
+import { COLD, IMPULSE, STOCK, product } from "./products.js";
 
 export const windows = [11,12,15,16];
 export const chillers = [13,14,15];
@@ -82,9 +83,8 @@ export function storefront(add,m,sign){
     for(let i=0;i<11;i++){
       if((i+tx)%5===0)continue;
       const dx=x-1.39+i*.271;
-      const h=.21+.1*((i+tx)%3),mat=[m.prodA,m.prodB,m.prodD][(i+tx)%3];
-      box(.242,h,.24,dx,.84+h/2,front+.52,mat);
-      box(.18,.076,.247,dx,.84+h*.63,front+.52,m.paper);
+      const stock=STOCK[tx<13 ? 12 : 16];
+      add.goods(stock[(Math.floor(i/3)+tx)%stock.length],dx,.84,front+.52,Math.PI);
     }
     box(2.15,.06,.23,x,2.456,z,m.tube);
   }
@@ -119,14 +119,12 @@ export function coldCases(add,m,sign){
         const y=.267+j*.42;
         box(1.13,.045,.586,dx,y,z+.434,m.metal);
         if(x===15&&j!==0||door===1&&j===2)continue;
+        const id=COLD[(j+(door+1)*2+x)%COLD.length];
         for(let i=0;i<5;i++){
           if((i+j+x+door)%7===0)continue;
-          const px=dx-.39+i*.195;
-          const label=[m.prodC,m.stripe,m.prodD,m.prodA][(j+x)%4];
-          add.cyl(.08,.257,px,y+.154,z+.306,label,0,0,7);
-          add.cyl(.081,.061,px,y+.166,z+.306,m.paper,0,0,7);
-          add.cyl(.047,.062,px,y+.31,z+.306,m.metal,0,0,7);
+          add.goods(id,dx-.39+i*.195,y+.024,z+.306,Math.PI,{scale:Math.min(.98,.186/product[id].w)});
         }
+        add.tag(id,dx-.12,y-.012,z+.138,Math.PI,.17);
       }
     }
   }
@@ -144,7 +142,9 @@ export function aisleEnds(add,m,sign){
       for(const side of [-1,1])add.box(.072,1.94,.096,x+side*.737,.976,z,m.metal);
       // Price rails on the end caps, also visible from the back aisle.
       for(const y of [.22,.67,1.13])add.box(1.46,.048,.08,x,y,z+dir*.057,m.shelf);
-      if((tx===12||tx===16)&&dir<0)sign(tx===12?"ARROZ   7,90":"SABÃO   5,50","#dbbd65","#522518",x,1.36,z-.074,Math.PI,1.07,.31);
+      // Cartazes na ponta dos corredores, por cima dos trilhos.
+      const poster=dir<0?{12:"oferta",14:"dinheiro",16:"aviso"}[tx]:{10:"dinheiro",12:"aviso",16:"oferta"}[tx];
+      if(poster)add.poster(poster,1.02,1.02,x,.98,z+dir*.105,dir<0?Math.PI:0);
     }
     add.box(.24,.11,3*TILE,x,HEIGHT-.06,center(15),m.shelf);
     for(const tz of [14,15,16]){
@@ -175,7 +175,14 @@ export function checkout(add,m){
   for(let i=0;i<7;i++)box(.025,.01,.99,belt-1.15+.36*i,1.139,z,m.roof);
   for(let j=0;j<3;j++){
     box(1.1,.027,.29,x-1.59,1.12+j*.222,z-.312+j*.124,m.shelf);
-    for(let k=0;k<6;k++)box(.146,.177,.126,x-2.034+k*.174,1.216+j*.222,z-.32+j*.124,[m.prodA,m.prodB,m.prodC][j]);
+    for(let k=0;k<6;k++){
+      const id=IMPULSE[(j*2+Math.floor(k/2))%IMPULSE.length];
+      add.goods(id,x-2.034+k*.174,1.134+j*.222,z-.32+j*.124,Math.PI);
+      if(k%2===0)add.tag(id,x-1.947+k*.174,1.122+j*.222,z-.463+j*.124,Math.PI,.15);
+    }
   }
+  // Tabela da loja na parede, à vista de quem chega ao balcão.
+  box(1.46,1.46,.05,x+1.62,1.98,19*TILE-.03,m.pole);
+  add.poster("tabela",1.38,1.38,x+1.62,1.98,19*TILE-.06,Math.PI);
   for(const side of [-1,1])box(.047,.67,.392,x-1.59+side*.546,1.42,z-.172,m.pole);
 }

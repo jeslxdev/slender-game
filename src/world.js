@@ -12,8 +12,10 @@ import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, lighterRefill, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
+import { paintAtlas } from "./packaging.js";
+import { ATLAS, stocker } from "./products.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
-import { figureMesh, figureParts, softBox } from "./figures.js";
+import { figureMesh, figureParts, openMouth, softBox } from "./figures.js";
 import { blizzard, slenderMist } from "./mist.js";
 import { createSlender } from "./slender.js";
 import { createPlayer } from "./player.js";
@@ -318,7 +320,8 @@ export function createWorld(host) {
   const scenery = sceneryPlan();
   const machinery = installScenery(push, scenery.items, wear);
   const props = {
-    ...(kind==="market" && {tube:mat(0xdbebe4,wear.light),cabinet:mat(0x998a72,wear.steel),
+    ...(kind==="market" && {goods:mat(0xffffff,canvasTexture(ATLAS,ATLAS,g=>paintAtlas(g,rng(4719)),false)),
+      tube:mat(0xdbebe4,wear.light),cabinet:mat(0x998a72,wear.steel),
       pane:new T.MeshBasicMaterial({color:0x619aad,side:T.DoubleSide,transparent:true,opacity:.22,depthWrite:false})}),
     headlamp: mat(0xf1ebd4, wear.light),
     tail: mat(0xac2119, wear.light),
@@ -460,6 +463,7 @@ export function createWorld(host) {
     if (!boxes.has(material)) boxes.set(material, []);
     boxes.get(material).push(geo);
   }
+  if (props.goods) Object.assign(add, stocker(push, props.goods));
   // Cilindro low-poly (6 faces), com inclinação opcional.
   add.cyl = (radius, height, x, y, z, material, rx = 0, rz = 0, sides = 6) =>
     push(new T.CylinderGeometry(radius, radius, height, sides).rotateX(rx).rotateZ(rz).translate(x, y, z), material);
@@ -783,7 +787,7 @@ export function createWorld(host) {
       sliding[i * 2 + j].position.x = body.position.x;
     }));
   }
-  let clerk = null;
+  let clerk = null, voice = 0, mouth = 0;
   if (MAP.id === "mercado") {
     const glass = new T.MeshPhongMaterial({
       color: 0x80b3b6, transparent: true, opacity: 0.29, depthWrite: false, shininess: 90,
@@ -824,16 +828,20 @@ export function createWorld(host) {
       const head = new T.Group();
       head.position.set(0, 1.785, 0);
       head.scale.setScalar(1.12);
-      head.add(new T.Mesh(figureMesh("clerkHead").rotateY(Math.PI), paint));
+      const face = new T.Mesh(openMouth(figureMesh("clerkHead").rotateY(Math.PI)), paint);
+      head.add(face);
+      clerk.userData.face = face;
       clerk.add(torso, head);
       clerk.userData.torso = torso;
       // Um brilho fraco no fundo das órbitas.
       const glow = new T.MeshBasicMaterial({ color: 0xffe9b0, fog: false });
       const spark = new T.SphereGeometry(.0042, 8, 6);
+      clerk.userData.eyes = [];
       for (const sx of [-.034, .034]) {
         const eye = new T.Mesh(spark, glow);
         eye.position.set(sx, .012, -.079);
         head.add(eye);
+        clerk.userData.eyes.push(eye);
       }
       clerk.rotation.y = Math.PI;
       clerk.userData.head = head;
@@ -1217,6 +1225,11 @@ export function createWorld(host) {
     if (footprints && avatar.root.visible) footprints.update(t, eye, camera.rotation.y);
     if (clerk) {
       clerk.userData.torso.scale.y = 1 + .004 * Math.sin(t * 1.4);
+      // A boca abre depressa e fecha devagar; os olhos acendem com a voz.
+      const { face, eyes } = clerk.userData;
+      mouth += (voice - mouth) * Math.min(1, dt * (voice > mouth ? 26 : 9));
+      face.morphTargetInfluences[0] = mouth;
+      for (const eye of eyes) eye.scale.setScalar(1 + mouth * 1.5);
       const head = clerk.userData.head,
         dx = eye.x - clerk.position.x,
         dz = eye.z - clerk.position.z;
@@ -1225,6 +1238,7 @@ export function createWorld(host) {
       want = Math.atan2(Math.sin(want), Math.cos(want));
       const snap = Math.sin(t * 0.37) > 0.97;
       head.rotation.y += (want - head.rotation.y) * (snap ? 1 : Math.min(1, dt * 1.5));
+      head.rotation.x = -.16 * mouth;
       head.rotation.z = Math.sin(t * 0.8) * 0.12 + (Math.sin(t * 13) > 0.995 ? 0.5 : 0);
     }
     lighting.update(enemy, formed.value);
@@ -1257,6 +1271,7 @@ export function createWorld(host) {
     preview,
     render,
     syncDoors,
+    speak(level) { voice = level; },
     adapt,
     renderTape: createTapePass(renderer, render, camera, lamp, kind),
     resize,

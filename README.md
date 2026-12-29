@@ -64,6 +64,18 @@ A renderização agrupa os objetos estáticos por material e setor. Navegadores 
 
 A respiração de cansaço usa uma gravação de AbuNijmeh após exercício, distribuída sob CC0. O arquivo acompanha o jogo. [Heavy_Breathing.wav no Freesound](https://freesound.org/people/AbuNijmeh/sounds/319103/)
 
+O atendente da Rodovia 47 fala. As falas estão em `src/clerk.js` e servem também de legenda. A leitura é da voz **Microsoft Daniel** (pt-BR) do Windows, tratada em `art/voice.py`: tom mais grave, uma segunda voz por baixo, sussurro e eco invertido. Depois de mudar uma fala, grave de novo no Windows, com o Blender 5.3 instalado:
+
+```sh
+node art/voice.mjs
+```
+
+O comando grava `src/assets/clerk-voice.mp3` e os tempos em `src/clerkCues.js`.
+
+## Mercado da Rodovia 47
+
+Os produtos, as marcas (inventadas), os preços e a arrumação das prateleiras estão em `src/products.js`. As embalagens, as etiquetas e os cartazes são pintados em `src/packaging.js`, numa única textura. Os itens à venda no balcão ficam em `ITEMS`, em `src/roadside.js`, e têm de custar o mesmo que na prateleira.
+
 ## Personagens e objetos no Blender
 
 O Slender, o atendente, os carros, as bombas e a cadeira saem de `art/figures.py`, com o esqueleto e as animações `andar`, `parado`, `ameaca` e `captura`. O rosto, o moletom, o jeans, as mãos e o isqueiro saem de `art/survivor.py`. Para inspecionar as peças em `dist/Sobrevivente.blend`, acrescente `-- --studio` ao comando do sobrevivente. O jogo já inclui o resultado, comprimido em `src/figureData.js` e `src/survivorData.js`. Para gerar de novo, use o Blender 5.3 na raiz do projeto:

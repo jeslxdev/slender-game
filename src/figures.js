@@ -61,6 +61,26 @@ export function unpackMesh({ vertices, indices, color, uv, skin, slots, data }, 
 
 export const figureMesh = (name, unit) => unpackMesh(packed[name], unit);
 
+/** Alvo de deformação que abre a boca do atendente, já virado para -Z. */
+export function openMouth(geometry) {
+  const { position: p } = geometry.attributes;
+  const open = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), front = -p.getZ(i);
+    // A mesma curva do sorriso esculpido em art/props.py.
+    const below = -.071 + 7.5 * x * x - y;
+    if (below <= -.001 || y > -.02 || front < -.02) continue;
+    // O queixo desce inteiro; os cantos da boca e a nuca quase não se mexem.
+    const side = 1 - Math.min(1, Math.abs(x) / .062) ** 2;
+    const drop = Math.min(1, (below + .001) / .004) * side * Math.min(1, (front + .02) / .05);
+    open[i * 3 + 1] = -.046 * drop;
+    open[i * 3 + 2] = .012 * drop;
+  }
+  geometry.morphAttributes.position = [new T.BufferAttribute(open, 3)];
+  geometry.morphTargetsRelative = true;
+  return geometry;
+}
+
 export const slenderRig = packed.slenderRig;
 export const slenderHeadAt = packed.slenderHeadAt;
 

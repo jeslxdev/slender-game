@@ -1,4 +1,6 @@
 import breathUrl from "./assets/heavy-breathing.mp3";
+import clerkUrl from "./assets/clerk-voice.mp3";
+import clerkCues from "./clerkCues.js";
 import { renderFoley } from "./foley.js";
 import { BREATH_LOOP, breathRate, heartBpm } from "./breathing.js";
 import { createSpace } from "./space.js";
@@ -34,6 +36,57 @@ export function soundSystem() {
     } finally {
       loadingBreath = false;
     }
+  }
+
+  // A voz do atendente: um só arquivo, carregado ao entrar na loja.
+  let clerkBuffer, loadingClerk = null, speech = null, wanted = 0;
+  function loadClerk() {
+    return loadingClerk ||= (async () => {
+      const response = await fetch(clerkUrl);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      clerkBuffer = await ctx.decodeAudioData(await response.arrayBuffer());
+    })().catch((error) => {
+      loadingClerk = null;
+      console.warn("Não foi possível carregar a voz do atendente.", error);
+    });
+  }
+  function hush() {
+    wanted++;
+    if (!speech) return;
+    speech.gain.gain.setTargetAtTime(0, ctx.currentTime, .025);
+    speech.source.stop(ctx.currentTime + .15);
+    speech = null;
+  }
+  /** Diz uma fala a partir da boca do atendente. Uma fala nova corta a anterior. */
+  async function say(id, place) {
+    if (!ctx || !enabled || !playing || !clerkCues[id]) return;
+    hush();
+    const turn = wanted, asked = performance.now();
+    if (!clerkBuffer) await loadClerk();
+    // Se a voz só chegou depois de o momento passar, fica apenas a legenda.
+    if (!clerkBuffer || turn !== wanted || !enabled || !playing || performance.now() - asked > 1800) return;
+    const [start, duration] = clerkCues[id];
+    const source = ctx.createBufferSource(), gain = ctx.createGain(), meter = ctx.createAnalyser();
+    source.buffer = clerkBuffer;
+    gain.gain.value = 1.35;
+    meter.fftSize = 512;
+    source.connect(gain).connect(meter);
+    const chain = [source, gain, meter, ...space.route(meter, place)];
+    const current = { source, gain, meter, wave: new Float32Array(512) };
+    source.onended = () => {
+      for (const node of chain) node.disconnect();
+      if (speech === current) speech = null;
+    };
+    source.start(ctx.currentTime, start, duration);
+    speech = current;
+  }
+  /** Volume da voz neste instante, de 0 a 1, para mexer a boca. */
+  function speaking() {
+    if (!speech) return 0;
+    speech.meter.getFloatTimeDomainData(speech.wave);
+    let energy = 0;
+    for (const v of speech.wave) energy += v * v;
+    return Math.min(1, Math.sqrt(energy / speech.wave.length) * 2.7);
   }
 
   function noise() {
@@ -287,6 +340,7 @@ export function soundSystem() {
     if (ring) effect("door");
     if (inside === indoors) return;
     indoors = inside;
+    if (inside) void loadClerk();
     if (!fridge) {
       fridge = ctx.createGain();
       fridge.gain.value = 0;
@@ -310,6 +364,7 @@ export function soundSystem() {
       market(false, false);
       stopBreath();
       stopHiss();
+      hush();
     }
     if (ctx) master.gain.setTargetAtTime(output(), ctx.currentTime, 0.12);
   }
@@ -325,12 +380,15 @@ export function soundSystem() {
     listen(x, y, z, yaw) {
       if (ctx && enabled) space.listen(x, y, z, yaw);
     },
+    say,
+    speaking,
     effect,
     step,
     breathe,
     interference,
     capture(duration) {
       stopBreath();
+      hush();
       if (!ctx || !enabled) return;
       const start = ctx.currentTime;
       effect("slam", .53);
@@ -359,6 +417,7 @@ export function soundSystem() {
         lastMix = -1;
         stopBreath();
         stopHiss();
+        hush();
       }
     },
   };

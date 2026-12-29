@@ -9,25 +9,12 @@ function tiles(ch) {
   return out;
 }
 
+// `product` aponta para a mesma embalagem que está nas prateleiras.
 export const ITEMS = [
-  { id: "battery", name: "Fluido de isqueiro", price: 10, blurb: "+40% de fluido" },
-  { id: "drink", name: "Energético", price: 8, blurb: "fôlego cheio" },
+  { id: "battery", name: "Fluido de isqueiro", price: 10, product: "fluido", blurb: "+40% de fluido" },
+  { id: "drink", name: "Energético", price: 8, product: "energetico", blurb: "fôlego cheio" },
   { id: "gallon", name: "Galão vazio", price: 15, blurb: "para a gasolina" },
-  { id: "salt", name: "Sal grosso", price: 12, blurb: "afasta a figura uma vez" },
-];
-
-const GREET = [
-  "— Boa noite. Não costuma passar ninguém a esta hora.",
-  "— Você não devia ter parado aqui.",
-  "— Paga em dinheiro. Ele não aceita outra coisa.",
-  "— Já vi você antes. Ontem. E anteontem.",
-  "— Não olhe para a mata enquanto eu estiver falando.",
-];
-const THANKS = [
-  "— Volte sempre. Você vai voltar.",
-  "— Ele gosta de quem compra sal.",
-  "— Guarde o troco. Vai precisar.",
-  "— Hm.",
+  { id: "salt", name: "Sal grosso", price: 12, product: "sal", blurb: "afasta a figura uma vez" },
 ];
 
 export function createRoadside() {
@@ -56,9 +43,6 @@ export function errandList(e, pages) {
     done(pages === 8) + "Recuperar as 8 páginas (" + pages + "/8)",
   ];
 }
-
-export const greet = () => GREET[Math.floor(Math.random() * GREET.length)];
-export const thanks = () => THANKS[Math.floor(Math.random() * THANKS.length)];
 
 // A entrada principal e a saída de serviço usam o mesmo trilho duplo.
 export const entrances = [

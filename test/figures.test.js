@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
-import { figureMesh, figureParts, softBox } from "../src/figures.js";
+import { figureMesh, figureParts, openMouth, softBox } from "../src/figures.js";
 import { model } from "../src/survivor.js";
 
 // Malha íntegra: índices válidos, normais unitárias e faces viradas para fora.
@@ -52,4 +52,17 @@ test("a caixa macia mantém as medidas e os 24 vértices", () => {
   const geometry = softBox(1, .5, .8, .03);
   assert.equal(geometry.attributes.position.count, 24);
   assert.deepEqual(check(geometry).getSize(new Vector3()).toArray().map((v) => +v.toFixed(4)), [1, .5, .8]);
+});
+
+test("a boca do atendente abre só o queixo, sem mexer nos olhos nem no boné", () => {
+  const head = openMouth(figureMesh("clerkHead").rotateY(Math.PI));
+  const { position } = head.attributes, [open] = head.morphAttributes.position;
+  let moved = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (!open.getY(i)) continue;
+    moved++;
+    assert.ok(open.getY(i) < 0 && open.getY(i) >= -.05);
+    assert.ok(position.getY(i) < -.02 && position.getZ(i) < .021);
+  }
+  assert.ok(moved > 30 && moved < position.count / 2, String(moved));
 });

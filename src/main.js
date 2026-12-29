@@ -16,7 +16,10 @@ import { createPeers } from "./peers.js";
 import { stepAt } from "./foley.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
-import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
+import { insideMarket, createRoadside, freshErrands, errandList, ITEMS } from "./roadside.js";
+import { pickLine, thankFor, caption } from "./clerk.js";
+import { paintLabel } from "./packaging.js";
+import { product, priceText } from "./products.js";
 import nivel0 from "./assets/mapas/nivel0.webp";
 import mercado from "./assets/mapas/mercado.webp";
 import floresta from "./assets/mapas/floresta.webp";
@@ -839,7 +842,48 @@ function errandsHud() {
   box.hidden = false;
   box.innerHTML = "<b>TAREFAS</b>" + errandList(session.errands, session.pages.size).map((t) => "<div>" + t + "</div>").join("");
 }
-function openShop() {
+// O atendente fala: a voz sai da cabeça dele e o texto fica como legenda.
+function clerkSays(line) {
+  const { x, z } = roadside.clerk;
+  void sound.say(line.id, { x, z: z + .95, y: 1.75 });
+  return caption(line);
+}
+// Embalagens dos itens à venda, com o mesmo rótulo das prateleiras.
+const thumbs = new Map();
+function thumb(it) {
+  if (!thumbs.has(it.id)) {
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = 84;
+    c.height = 96;
+    if (it.product) {
+      const aspect = Math.min(.875, product[it.product].w / product[it.product].h);
+      g.translate(42, 0);
+      g.scale(96 / 256, 96 / 256);
+      g.beginPath();
+      g.rect(-128 * aspect, 0, 256 * aspect, 256);
+      g.clip();
+      paintLabel(g, product[it.product], aspect);
+    } else {
+      // Galão de plástico vermelho, sem rótulo.
+      g.fillStyle = "#8f2a1f";
+      g.fillRect(12, 26, 60, 66);
+      g.fillRect(14, 10, 14, 18);
+      g.fillStyle = "#c9b26a";
+      g.fillRect(12, 4, 18, 9);
+      g.strokeStyle = "#8f2a1f";
+      g.lineWidth = 8;
+      g.strokeRect(38, 14, 28, 18);
+      g.strokeStyle = "#5c1811";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(20, 36); g.lineTo(64, 84); g.moveTo(64, 36); g.lineTo(20, 84);
+      g.stroke();
+    }
+    thumbs.set(it.id, c.toDataURL());
+  }
+  return thumbs.get(it.id);
+}
+function openShop(line = pickLine("greet")) {
   const e = session.errands;
   e.shop = true;
   let box = $("shop");
@@ -854,11 +898,13 @@ function openShop() {
   }
   box.hidden = false;
   box.innerHTML =
-    "<p>" + greet() + "</p>" +
-    ITEMS.map((it, i) => '<button data-item="' + i + '"><kbd>' + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd> " + it.name + " <i>R$ " + it.price + "</i> <small>" + it.blurb + "</small></button>").join("") +
-    "<p class=\"cash\">No bolso: R$ " + e.cash + " • afaste-se para sair</p>";
+    "<p>" + clerkSays(line) + "</p>" +
+    ITEMS.map((it, i) => '<button data-item="' + i + '"><kbd>' + (pad.active ? "↑↓←→"[i] : i + 1) + "</kbd><img src=\"" + thumb(it) + "\" alt=\"\"><span>" + it.name + "<small>" + it.blurb + "</small></span><i>R$ " + priceText(it.price) + "</i></button>").join("") +
+    "<p class=\"cash\">No bolso: R$ " + priceText(e.cash) + " • afaste-se para sair</p>";
 }
 function closeShop() {
+  // Só se despede de quem sai da loja a meio de uma partida.
+  if (session?.errands?.shop && mode === "playing" && !session.dead) note(clerkSays(pickLine("leave")), 5);
   if (session?.errands) session.errands.shop = false;
   const box = $("shop");
   if (box) box.hidden = true;
@@ -866,16 +912,16 @@ function closeShop() {
 function buy(i) {
   const s = session, e = s.errands, it = ITEMS[i];
   if (!it) return;
-  if (e.cash < it.price) return note("— Falta dinheiro. Os carros na pista têm carteiras.", 3);
-  if (it.id === "gallon" && (e.gallon || e.fueled)) return note("— Você já tem um galão.", 2);
+  if (it.id === "gallon" && (e.gallon || e.fueled)) return openShop(pickLine("owned"));
+  if (e.cash < it.price) return openShop(pickLine("broke"));
   e.cash -= it.price;
   if (it.id === "battery") (s.battery = Math.min(1, s.battery + 0.4)), lampLabel();
   if (it.id === "drink") (s.stamina.reserve = 1), (s.stamina.exhausted = false);
   if (it.id === "gallon") e.gallon = 1;
   if (it.id === "salt") e.salt++;
   sound.effect("cash");
-  note(it.name + " comprado. " + thanks(), 3);
-  openShop();
+  note(it.name + " comprado.", 3);
+  openShop(thankFor(it.id));
   errandsHud();
 }
 function lampLabel() {
@@ -1569,6 +1615,7 @@ function draw(alpha) {
     "YXZ",
   );
   sound.listen(x, eye, z, s.yaw);
+  if (HIGHWAY) world.speak(sound.speaking());
   world.enemy.position.set(
     interpolate(enemy.previousPosition.x, s.enemyX),
     interpolate(enemy.previousPosition.y, enemy.position.y) - enemy.height / 2,

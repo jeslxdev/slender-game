@@ -1,6 +1,7 @@
 import { canopy, island, storefront, aisleEnds, coldCases, checkout } from "./station.js";
 import { rng } from "./maps.js";
 import { woodland, highwayFloor, drawLandmarks } from "./highway.js";
+import { shelfPlan, shelfScale, PITCH } from "./products.js";
 import { sedan, roadLights, stationSign, doorMats } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
@@ -220,33 +221,22 @@ export const THEMES = {
             highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats, x % 2 === 0);
           } else if (v === "A") {
             add.box(.2,1.92,z===15?T:T-.19,cx,.96,cz+(15-z)*.095,mats.shelf);
-            const goods = [mats.prodA, mats.prodB, mats.prodC, mats.prodD];
             for (const side of [-1, 1])
               add.box(0.08, 1.92, 0.08, cx + side * 0.75, 0.96, cz - 1.75, mats.metal);
             for (let level = 0; level < 4; level++) {
               const y = 0.18 + level * 0.47;
               add.box(1.62,.065,z===15?T:T-.19,cx,y-.033,cz+(15-z)*.095,mats.shelf);
-              for (const side of [-1, 1]) for (let k = 0; k < 10; k++) {
-                const seed = (x*13 + z*17 + k*5 + level*7 + side*3 + z*k) % 37;
-                const px = cx + side * .62, pz = cz - 1.428 + k * .317;
-                if (k % 3 === 1)
-                  add.box(0.03, 0.05, 0.15, cx + side * 0.815, y - 0.03, pz, mats.lineWhite);
-                if (seed < (x===16 ? 22 : 9) || (level===3 && z===16)) continue;
-                const label = goods[(level + x/2 + z + Math.floor(k / 4)) % 4];
-                if (x===14 || (x!==12 && (level===1 || level===2))) {
-                  const bottle = level===1 || (x===14 && level!==2);
-                  const h = bottle ? 0.27 : 0.22;
-                  add.cyl(0.09, h, px, y + h / 2, pz, label, 0, 0, 8);
-                  add.cyl(0.094, 0.05, px, y + 0.13, pz, mats.lineWhite, 0, 0, 8);
-                  add.cyl(bottle ? 0.045 : 0.092, bottle ? 0.1 : 0.018, px, y + h, pz, mats.metal);
-                  if (bottle) add.cyl(0.048, 0.04, px, y + 0.34, pz, mats.stripe);
-                } else {
-                  add.box(0.26, 0.34, 0.27, px, y + 0.17, pz, label);
-                  add.box(0.27, 0.1, 0.21, px, y + 0.21, pz, mats.lineWhite);
-                  add.box(.275,.032,.155,px,y+.221,pz,mats.screen);
-                  add.box(.275,.016,.113,px,y+.184,pz,label);
-                  add.box(0.27, 0.035, 0.27, px, y + 0.06, pz, mats.prodB);
+              for (const side of [-1, 1]) {
+                const yaw = side * Math.PI / 2, at = k => cz - 1.428 + k * PITCH;
+                const { items, tags } = shelfPlan(x, z, level, side);
+                for (const { id, slot, back, fallen, turn } of items) {
+                  const scale = shelfScale(id);
+                  // Latas baixas vêm empilhadas.
+                  for (let n = 0; n < (id === "sardinha" ? 3 : 1); n++)
+                    add.goods(id, cx + side * (back ? .33 : .64), y + n * .094 * scale, at(slot), yaw + turn, { scale, fallen });
                 }
+                for (const { id, slot } of tags)
+                  add.tag(id, cx + side * .818, y - .04, at(slot), yaw);
               }
             }
           }
