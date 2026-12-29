@@ -86,24 +86,18 @@ export function breakerTrim() {
   return finish();
 }
 
-export function batteryPack() {
-  const { box, piece, finish } = assembly();
-  for (const x of [-0.043, 0.043]) {
-    for (const [y, h, r, color] of [
-      [0.082, 0.16, 0.039, black],
-      [0.145, 0.05, 0.04, 0xc4843f],
-      [0.116, 0.008, 0.04, edge],
-      [0.174, 0.009, 0.016, edge],
-      [0.012, 0.015, 0.04, iron],
-    ]) {
-      piece(new T.CylinderGeometry(r, r, h, 10), color, x, y, 0);
-    }
-    for (const z of [-0.039, 0.039]) {
-      box(0.027, 0.006, 0.004, 0xeee3c4, x, 0.145, z);
-      box(0.006, 0.027, 0.004, 0xeee3c4, x, 0.145, z);
-    }
-  }
-  return finish();
+export function lighterRefill() {
+  const {piece,finish}=assembly();
+  // Rolled metal seams, red label, sloping shoulder and long dispensing tip.
+  for(const [a,b,r1,r2,color] of [
+    [0,.012,.049,.049,iron],[.012,.117,.047,.047,0xa12c18],
+    [.04,.049,.0475,.0475,0xffdd97],[.098,.115,.0475,.0475,0xffdd97],
+    [.117,.124,.049,.049,edge],[.124,.14,.045,.022,0xbcb19a],
+    [.14,.152,.021,.021,black],[.152,.19,.013,.005,0xeacb87],
+  ]) piece(new T.CylinderGeometry(r2,r1,b-a,20).scale(1,1,.65),color,0,(a+b)/2,0);
+  const mesh=finish();
+  mesh.name="lighter-refill";
+  return mesh;
 }
 
 export function curledPage(index) {

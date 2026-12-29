@@ -25,7 +25,7 @@ const load = async id => JSON.parse((await promisify(execFile)(process.execPath,
   ["--input-type=module", "-e", script, id], { maxBuffer: 1 << 26 })).stdout);
 
 for (const id of ["nivel0", "mercado", "floresta", "nevasca", "garagem"]) {
-  test("Sorteio de páginas e pilhas: " + id, async () => {
+  test("Sorteio de páginas e refis: " + id, async () => {
     const m = await load(id);
     assert.ok(m.sites.length >= 20);
     assert.ok(m.seen.every(Boolean), "página tapada por um obstáculo");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { figureMesh, figureParts, softBox } from "../src/figures.js";
-import { equipment } from "../src/equipment.js";
+import { model } from "../src/survivor.js";
 
 // Malha íntegra: índices válidos, normais unitárias e faces viradas para fora.
 function check(geometry) {
@@ -42,9 +42,10 @@ test("personagens e equipamento descompactam sem perder a forma", () => {
   assert.ok(Math.abs(check(figureMesh("slenderBody")).min.y) < .01);
   for (const name of ["clerk", "clerkHead"]) check(figureMesh(name));
   check(figureMesh("slenderHead", 1e-5));
-  const torch = check(equipment("torch").geometry);
-  assert.ok(torch.min.z < -.18 && torch.max.z < .1);
-  check(equipment("respirator").geometry);
+  for (const name of ["portrait","hand","relaxed","lid"]) check(model(name).geometry);
+  const lighter=check(model("case").geometry);
+  assert.ok(Math.abs(lighter.max.y-.064)<.002);
+  assert.ok(Math.abs(lighter.min.y+.033)<.002);
 });
 
 test("a caixa macia mantém as medidas e os 24 vértices", () => {

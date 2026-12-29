@@ -34,11 +34,11 @@ try {
        await page.click("#sound");
      await page.click("#start");
      await page.waitForSelector("#game #viewport canvas");
-     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("LANTERNA LIGADA"));
+     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("ISQUEIRO ACESO"));
      await page.keyboard.press("f");
-     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("DESLIGADA"));
+     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("ISQUEIRO APAGADO"));
      await page.keyboard.press("f");
-     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("LANTERNA LIGADA"));
+     await page.waitForFunction(()=>document.querySelector("#lamp-state").textContent.includes("ISQUEIRO ACESO"));
      const ok=await page.locator("#game #viewport canvas").evaluate(canvas=>{
        const gl=canvas.getContext("webgl2");
        return canvas.width>0 && canvas.height>0 && gl && !gl.isContextLost() && gl.getError()===gl.NO_ERROR;

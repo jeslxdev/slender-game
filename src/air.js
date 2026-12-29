@@ -13,9 +13,9 @@ export function powerLines(add, material) {
   }
 }
 
-// World-anchored particles wrap around the eye and only catch the flashlight.
+// World-anchored particles wrap around the eye and only catch the wick light.
 // Depth testing keeps them behind doors, walls and other scenery.
-export function motes(scene, flash, origin, direction, rng, kind) {
+export function motes(scene, flash, origin, rng, kind) {
   const random = rng(874);
   const forest = kind === "forest";
   const outside = forest || kind === "market";
@@ -24,12 +24,12 @@ export function motes(scene, flash, origin, direction, rng, kind) {
   geo.setAttribute("position",new T.BufferAttribute(pos,3));
   const time = {value:0};
   const mat = new T.ShaderMaterial({
-    uniforms:{time,flash,origin,direction,
+    uniforms:{time,flash,origin,
       drift:{value:outside ? .32 : .073},
       tint:{value:new T.Color(forest ? 0xbfc9a2 : outside ? 0xc5d4db : 0xffdfac)}},
     vertexShader:`
       uniform float time,flash,drift;
-      uniform vec3 origin,direction;
+      uniform vec3 origin;
       varying float opacity;
       void main(){
         float seed=fract(position.x*3.419+position.y);
@@ -37,7 +37,7 @@ export function motes(scene, flash, origin, direction, rng, kind) {
         vec3 p=position+vec3(drift*(sin(phase)+time*.43),-.042*time*(.45+seed),.16*cos(phase));
         vec3 delta=mod(p-origin+4.,8.)-4.;
         float dist=length(delta);
-        opacity=(.09+.16*seed)*flash*smoothstep(.84,.977,dot(normalize(delta),direction))*
+        opacity=(.06+.11*seed)*flash/(1.+.76*dist*dist)*
           smoothstep(.17,.65,dist)*(1.-smoothstep(2.5,4.,dist));
         gl_Position=projectionMatrix*viewMatrix*vec4(origin+delta,1.);
         gl_PointSize=clamp((1.8+seed*3.)/max(.3,dist),1.,3.5);

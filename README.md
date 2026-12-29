@@ -2,11 +2,13 @@
 
 Jogo de terror em primeira pessoa para navegador, em português. Recupere oito páginas e encontre a saída no Nível 0, na Rodovia 47, na Floresta, na Nevasca ou na Garagem. Na Rodovia 47, procure dinheiro nos veículos, compre e encha o galão e abasteça a viatura. Nos outros mapas, se faltar energia, acione três vezes o quadro antes de sair.
 
-No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. Mantenha o facho da lanterna no rosto da figura até o círculo de foco se completar. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, também atrás de você, principalmente com fones estéreo.
+No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. A menos de seis metros, encare o rosto da figura com o isqueiro aceso e sem obstáculos até completar o círculo de foco. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, também atrás de você, principalmente com fones estéreo.
 
-As páginas e as pilhas mudam de lugar a cada partida. Cada mapa tem mais de vinte pontos possíveis e sorteia oito páginas com um percurso de tamanho parecido. No Nível 0, a primeira página fica sempre na triagem. Em grupo, todos recebem o mesmo sorteio e vale a dificuldade do anfitrião.
+A chama ilumina ao redor da mão mesmo quando falta energia. Na dificuldade normal, o isqueiro cheio dura 150 segundos. Cada refil recupera até 40% da capacidade. Apague a chama para guardar o isqueiro e poupar fluido.
 
-Escolha **Fácil**, **Normal** ou **Difícil** no início. A dificuldade muda a velocidade do Slender, o tempo de luz para afastá-lo, o intervalo entre as aparições e a duração das pilhas. Em **Opções**, no início ou na pausa, ajuste a sensibilidade, o volume e o brilho. A fuga mais rápida de cada mapa e dificuldade fica guardada neste navegador, só em partidas individuais.
+As páginas e os refis de fluido mudam de lugar a cada partida. Cada mapa tem mais de vinte pontos possíveis e sorteia oito páginas com um percurso de tamanho parecido. No Nível 0, a primeira página fica sempre na triagem. Em grupo, todos recebem o mesmo sorteio e vale a dificuldade do anfitrião.
+
+Escolha **Fácil**, **Normal** ou **Difícil** no início. A dificuldade muda a velocidade do Slender, o tempo de luz para afastá-lo, o intervalo entre as aparições e a duração do fluido. Em **Opções**, no início ou na pausa, ajuste a sensibilidade, o volume e o brilho. A fuga mais rápida de cada mapa e dificuldade fica guardada neste navegador, só em partidas individuais.
 
 ## Jogar localmente
 
@@ -32,7 +34,7 @@ Para testar salas locais, use `npm ci --prefix server` e `node server/rooms.mjs`
 | Correr                           | Segurar Shift                     |
 | Recolher página ou abrir a saída | E                                 |
 | Guardar a página que está na mão | E                                 |
-| Alternar lanterna                | F                                 |
+| Acender ou apagar o isqueiro               | F                                 |
 | Comprar na loja da Rodovia 47     | Teclas 1 a 4, toque ou direcional do controle |
 | Pausar                           | Esc ou P                          |
 
@@ -44,7 +46,7 @@ A aba **Arquivos** guarda as páginas descobertas neste navegador. Cada nova exp
 
 ## Desenvolvimento
 
-O cenário é renderizado com Three.js. O mapa e a busca de caminhos estão em `src/level.js`, o sorteio das páginas e pilhas em `src/sites.js` e as regras de perseguição e dificuldade em `src/rules.js`. As texturas são geradas em `src/world.js`. O modelo e a animação dos seis tentáculos ficam em `src/slender.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`, com direção, paredes e eco em `src/space.js`.
+O cenário é renderizado com Three.js. O mapa e a busca de caminhos estão em `src/level.js`, o sorteio das páginas e refis em `src/sites.js` e as regras de perseguição e dificuldade em `src/rules.js`. As texturas são geradas em `src/world.js`. O modelo e a animação dos seis tentáculos ficam em `src/slender.js`. A lógica de jogo e a interface ficam em `src/main.js`, e o som usa a Web Audio API em `src/audio.js`, com direção, paredes e eco em `src/space.js`.
 
 O movimento usa cannon-es em `src/physics.js`. A simulação roda a 90 passos por segundo, com interpolação da posição para a câmera. A distância percorrida controla os passos no carpete e o balanço da câmera. A preferência de movimento reduzido do sistema desativa esse balanço.
 
@@ -64,11 +66,11 @@ A respiração de cansaço usa uma gravação de AbuNijmeh após exercício, dis
 
 ## Personagens e objetos no Blender
 
-O Slender, o atendente, os carros, as bombas e a cadeira saem de `art/figures.py`, com o esqueleto e as animações `andar`, `parado`, `ameaca` e `captura`. A lanterna e o respirador saem de `scripts/equipment.py`. O jogo já inclui o resultado, comprimido em `src/figureData.js` e `src/equipment-data.js`. Para gerar de novo, use o Blender 5.3 na raiz do projeto:
+O Slender, o atendente, os carros, as bombas e a cadeira saem de `art/figures.py`, com o esqueleto e as animações `andar`, `parado`, `ameaca` e `captura`. O rosto, o moletom, o jeans, as mãos e o isqueiro saem de `art/survivor.py`. Para inspecionar as peças em `dist/Sobrevivente.blend`, acrescente `-- --studio` ao comando do sobrevivente. O jogo já inclui o resultado, comprimido em `src/figureData.js` e `src/survivorData.js`. Para gerar de novo, use o Blender 5.3 na raiz do projeto:
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P art/figures.py
-blender -b --factory-startup --python-exit-code 1 -P scripts/equipment.py -- pasta-do-kit
+blender -b --factory-startup --python-exit-code 1 -P art/survivor.py
 npm test
 npm run offline
 ```

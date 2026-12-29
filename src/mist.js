@@ -105,15 +105,15 @@ export function slenderMist(scene, fogDensity, snow) {
 }
 
 /** Nevasca: flocos redondos e macios num volume que acompanha a câmera. */
-export function blizzard(scene, random, { count, size: flake, fall, wind, spread }, shelter, flash, origin, direction) {
+export function blizzard(scene, random, { count, size: flake, fall, wind, spread }, shelter, flash, origin) {
   const drift = { value: new T.Vector3() }, time = { value: 0 }, eye = { value: new T.Vector3() };
   const points = cloud(count, {
-    drift, time, eye, flash, origin, direction, flake: { value: flake },
+    drift, time, eye, flash, origin, flake: { value: flake },
     span: { value: new T.Vector3(spread, 6.2, spread) },
     shelter: { value: shelter }, tint: { value: new T.Color(0xffffff) },
   }, `
     uniform float time,screen,flash,flake;
-    uniform vec3 drift,eye,span,origin,direction;
+    uniform vec3 drift,eye,span,origin;
     uniform vec4 shelter;
     varying float opacity;
     void main(){
@@ -127,10 +127,10 @@ export function blizzard(scene, random, { count, size: flake, fall, wind, spread
       vec4 mv=viewMatrix*vec4(p,1.);
       float d=-mv.z;
       vec3 ray=p-origin;
-      float beam=flash*smoothstep(.84,.975,dot(normalize(ray),direction))/(1.+dot(ray,ray)*.12);
+      float glow=flash/(1.+dot(ray,ray)*.72);
       float edge=1.-smoothstep(.36,.5,max(abs(p.x-eye.x)/span.x,abs(p.z-eye.z)/span.z));
       bool covered=p.y<3.08&&abs(p.x-shelter.x)<shelter.z&&abs(p.z-shelter.y)<shelter.z;
-      opacity=covered?0.:(.62+.38*seed.x+beam*.6)*edge*smoothstep(.25,1.3,d);
+      opacity=covered?0.:(.62+.38*seed.x+glow*.6)*edge*smoothstep(.25,1.3,d);
       gl_Position=projectionMatrix*mv;
       gl_PointSize=clamp(flake*(.55+1.1*seed.y)*screen/max(.3,d),1.6,screen*.045);
     }`);

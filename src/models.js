@@ -38,14 +38,14 @@ export function inspectModels(dialog, host) {
   peers.update("local",0,"",{x:0,z:0,yaw:Math.PI,light:true,alive:true});
   peers.animate(1);
   const player = peers.list.get("local");
-  player.beam.visible = false;
+
   player.root.traverse(o => { if (o.isSprite) o.visible = false; });
   const play = host.querySelector('[data-move="play"]');
   const toggles = host.querySelectorAll("[data-actor]");
   let actor = "both", zoom = 1, yaw = 0, pitch = .08, time = 0, drag;
   let running = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let frame = 0, previous = performance.now();
-  function render() {
+  function render(dt=0) {
     const both = actor === "both", survivor = actor === "player";
     const aspect = stage.clientWidth / Math.max(stage.clientHeight,1);
     const half = Math.max(survivor ? 1 : 1.68, (both ? 2.64 : survivor ? .52 : 2.15)/aspect)/zoom;
@@ -55,18 +55,20 @@ export function inspectModels(dialog, host) {
     camera.bottom = -half;
     camera.updateProjectionMatrix();
     const focus = Math.min(1, (zoom-1)/1.4);
-    const center = survivor ? .9 + focus*.48 : 1.46 + focus*.61;
+    const center = survivor ? .9 + focus*.57 : 1.46 + focus*.61;
     camera.position.set(0,center + 8*Math.sin(pitch),8*Math.cos(pitch));
     camera.lookAt(0,center,0);
     enemy.visible = !survivor;
-    player.root.visible = actor !== "enemy";
     enemy.position.x = both ? -.51 : 0;
     player.root.position.x = both ? 2.01 : 0;
     enemy.rotation.y = yaw;
     player.root.rotation.y = yaw+Math.PI-.16;
     pose(time*3, .28, time,.35);
-    player.walk(time*3,.44,.44,0);
-    player.arms[0].shoulder.rotation.x = -.1+.2*Math.sin(time*3);
+    const angle=player.root.rotation.y;
+    player.pose({x:player.root.position.x,y:0,z:0,yaw:angle,pitch:0,phase:time*3,gait:.31,
+      velocityX:-1.3*Math.sin(angle),velocityZ:-1.3*Math.cos(angle),lift:.004*Math.sin(time*2),
+      aspect:1.6,light:true,dt});
+    player.root.visible=actor!=="enemy";
     renderer.render(scene,camera);
   }
   function resize() {
@@ -75,9 +77,10 @@ export function inspectModels(dialog, host) {
     render();
   }
   function tick(now) {
-    time += Math.min(.075,(now-previous)/1000);
+    const dt=Math.min(.075,(now-previous)/1000);
+    time += dt;
     previous = now;
-    render();
+    render(dt);
     frame = requestAnimationFrame(tick);
   }
   function playback() {

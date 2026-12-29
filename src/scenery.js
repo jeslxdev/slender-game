@@ -78,7 +78,7 @@ export function installScenery(push, items, wear) {
 }
 
 // World-space vertices are batched by sector. Rotate around each local hub
-// in the shader so the flashlight follows the moving face normals.
+// in the shader so the firelight follows the moving face normals.
 export function motors(material) {
   const phase = {value:0}, previous = material.onBeforeCompile;
   const cacheKey = material.customProgramCacheKey();

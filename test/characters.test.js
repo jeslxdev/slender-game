@@ -2,24 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Scene, Vector3, Vector4 } from "three";
 import { createSlender } from "../src/slender.js";
+import { facesThreat } from "../src/firelight.js";
 import { createPlayer } from "../src/player.js";
 import { createPeers } from "../src/peers.js";
 
 function checkStride(model, pose) {
   const feet = model.getObjectsByProperty("name","ankle");
   assert.equal(feet.length,2);
-  const waist = model.getObjectByName("waist");
+  const denim = model.getObjectByName("jeans");
+  const waist=vertices(denim,/waist/);
+  const thighs=vertices(denim,/hip/);
   for (let i=0;i<=64;i++) {
     pose(i*Math.PI/32);
     model.updateMatrixWorld(true);
     const soles = feet.map(foot=>new Box3().setFromObject(foot,true).min.y);
     assert.ok(Math.abs(Math.min(...soles))<.001,"um pé deve apoiar no chão");
     assert.ok(Math.max(...soles)<.19,"passo alto demais");
-    for(const hip of model.getObjectsByProperty("name","hip")) {
-      const thigh=hip.children.find(c=>c.isMesh);
-      const legBounds = new Box3().setFromObject(thigh,true);
-      assert.ok(legBounds.intersectsBox(new Box3().setFromObject(waist,true)));
-    }
+    const belt=bounds(denim,waist);
+    assert.ok(belt.intersectsBox(bounds(denim,thighs)));
+    assert.ok(belt.max.y>.88);
   }
 }
 
@@ -83,27 +84,26 @@ test("a captura apoia os pés, chega ao rosto e não depende do FPS",()=>{
   assert.ok(reach(2.2)>start+.1);
 });
 
-test("a manga cobre o pulso ao olhar para cima, para baixo e guardar a lanterna",()=>{
+test("a manga cobre o pulso ao olhar para cima, para baixo e guardar o isqueiro",()=>{
   const player=createPlayer();
   const params={x:0,y:0,z:0,yaw:0,velocityX:0,velocityZ:-4,lift:0,
     gait:1,aspect:1.6,dt:1/60,physics:{lampClearance:()=>1}};
-  const cuff=player.root.getObjectByName("wrist-cuff");
-  const fore=player.root.getObjectByName("forearm");
+  const cloth=player.root.getObjectByName("sweater");
+  const cuff=vertices(cloth,/lowerR/).filter(i=>cloth.geometry.attributes.position.getY(i)<.765);
+  assert.ok(cuff.length>5);
   for(const pitch of [-1.42,0,1.2]) {
     checkStride(player.root,phase=>{
       player.pose({...params,phase,pitch,light:phase<1 || phase>4});
       player.root.updateMatrixWorld(true);
-      const wrist=new Box3().setFromObject(cuff,true);
-      const target=player.lens.parent.visible ? player.lens.parent :
-        player.root.getObjectByName("relaxed-hand");
-      const skin=target.children.find(m=>m.material?.vertexColors);
-      assert.ok(wrist.intersectsBox(new Box3().setFromObject(skin,true)));
-      assert.ok(wrist.intersectsBox(new Box3().setFromObject(fore,true)));
+      const grip=player.wick.parent;
+      const joint=grip.visible ? grip.localToWorld(new Vector3(.043,-.049,.072)) :
+        player.root.getObjectByName("relaxed-hand").getWorldPosition(new Vector3());
+      assert.ok(bounds(cloth,cuff).getCenter(new Vector3()).distanceTo(joint)<.027);
     });
   }
 });
 
-test("o feixe do parceiro acompanha a lente ao virar e some ao apagar",t=>{
+test("a chama do parceiro acompanha a mão ao virar e some ao apagar",t=>{
   const previous=globalThis.document;
   t.after(()=>{if(previous) globalThis.document=previous; else delete globalThis.document;});
   globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
@@ -111,30 +111,37 @@ test("o feixe do parceiro acompanha a lente ao virar e some ao apagar",t=>{
   for(const yaw of [0,1,-2,Math.PI]) {
     peers.update("a",0,"A",{x:1,z:3,yaw,light:true});
     peers.animate(.75);
-    const {lens,beam,root}=peers.list.get("a");
-    assert.ok(beam.visible);
-    const start=beam.localToWorld(new Vector3(0,2.5,0));
-    assert.ok(start.distanceTo(lens.getWorldPosition(new Vector3()))<1e-6);
-    assert.ok(lens.getWorldDirection(new Vector3()).dot(root.getWorldDirection(new Vector3()))<-.999);
+    const {wick,root,flamePower}=peers.list.get("a");
+    assert.ok(root.getObjectByName("portrait"));
+    assert.ok(wick.visible && flamePower>0);
+    const lighter=wick.parent.getObjectByName("case");
+    assert.ok(Math.abs(wick.getWorldPosition(new Vector3()).distanceTo(
+      lighter.getWorldPosition(new Vector3())) - Math.hypot(.007,.064))<1e-6);
   }
   peers.update("a",0,"A",{x:1,z:3,yaw:0,light:false});
   peers.animate(.5);
-  assert.equal(peers.list.get("a").beam.visible,false);
+  assert.equal(peers.list.get("a").wick.visible,false);
+  assert.equal(peers.list.get("a").flamePower,0);
   peers.clear();
   assert.equal(scene.children.length,0);
 });
 
-test("a bateria do visor da lanterna acompanha a carga, inclusive ao esgotar",()=>{
+test("a chama enfraquece com pouco fluido e some quando ele acaba",()=>{
   const player=createPlayer();
-  const gauge=player.root.getObjectByName("charge");
-  const torch=player.root.getObjectByName("torch");
-  assert.equal(torch.parent,player.lens.parent);
   const params={x:0,y:0,z:0,yaw:0,pitch:0,velocityX:0,velocityZ:0,lift:0,
-    phase:0,gait:0,aspect:1.6,light:true,physics:{lampClearance:()=>1}};
-  for(const [battery,count] of [[1,5],[.6,3],[.21,2],[.1,1],[0,0]]){
-    player.pose({...params,battery});
-    assert.equal(gauge.children.filter(o=>o.visible).length,count);
+    phase:0,gait:0,aspect:1.6,light:true,reduced:true};
+  for(const [fuel,expected] of [[1,1],[.21,1],[.095,.765],[0,0]]){
+    player.pose({...params,fuel});
+    assert.ok(Math.abs(player.flamePower-expected)<1e-6);
+    assert.equal(player.wick.visible,fuel>0);
   }
+});
+
+test("afastar a ameaça exige chama acesa, proximidade e olhar direto",()=>{
+  assert.equal(facesThreat(35,.98,true),true);
+  assert.equal(facesThreat(36,.98,true),false);
+  assert.equal(facesThreat(9,.8,true),false);
+  assert.equal(facesThreat(9,.98,false),false);
 });
 
 test("cada filamento está preso aos ossos e a barra do casaco se move",()=>{
@@ -162,20 +169,20 @@ test("cada filamento está preso aos ossos e a barra do casaco se move",()=>{
 });
 
 test("ao baixar o olhar o pulso segue um arco contínuo sem encobrir as botas",()=>{
-  const player=createPlayer(), grip=player.lens.parent;
+  const player=createPlayer(), grip=player.wick.parent;
   for (const aspect of [.56,1,1.78]) {
     let last;
     for(let i=0;i<=142;i++){
       player.pose({x:0,y:0,z:0,yaw:0,phase:0,gait:0,pitch:-i*.01,
         velocityX:0,velocityZ:0,lift:0,light:true,aspect,
         physics:{lampClearance:()=>1}});
-      const lens=player.lens.getWorldPosition(new Vector3());
-      if(last) assert.ok(lens.distanceTo(last)<.016);
-      last=lens;
+      const wick=player.wick.getWorldPosition(new Vector3());
+      if(last) assert.ok(wick.distanceTo(last)<.016);
+      last=wick;
     }
     assert.ok(grip.position.x>Math.min(.18,aspect*.18));
     assert.ok(grip.position.y<1.08 && grip.position.y>.95);
-    const aim=player.lens.getWorldDirection(new Vector3()).negate();
-    assert.ok(aim.y<-.85 && aim.x<-.2 && aim.z<-.22);
+    const up=new Vector3(0,1,0).applyQuaternion(grip.quaternion);
+    assert.ok(up.y>.93);
   }
 });

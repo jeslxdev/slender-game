@@ -1,3 +1,4 @@
+import { flameGLSL } from "./firelight.js";
 import * as T from "three";
 
 const { clamp, smoothstep, lerp } = T.MathUtils;
@@ -108,7 +109,7 @@ export function groundLight(kind, boxes, width, depth, lamp, reflection) {
         "#include <begin_vertex>", "#include <begin_vertex>\nat=transformed; face=normal;");
       shader.fragmentShader = `
         varying vec3 at, face;
-        uniform vec3 flashDirection, lampOrigin, shade;
+        uniform vec3 lampOrigin, shade;
         uniform float flashPower, roughBase, mainsLevel;
         uniform sampler2D detail, contacts;
         uniform vec2 extent;
@@ -117,7 +118,7 @@ export function groundLight(kind, boxes, width, depth, lamp, reflection) {
           uniform mat4 reflectedVP;
           uniform float reflectivity;
         #endif
-      ` + shader.fragmentShader.replace("#include <color_fragment>", `
+      ` + flameGLSL + shader.fragmentShader.replace("#include <color_fragment>", `
         vec3 paint=diffuseColor.rgb;
         #include <color_fragment>
         diffuseColor.rgb*=mainsLevel;
@@ -129,9 +130,6 @@ export function groundLight(kind, boxes, width, depth, lamp, reflection) {
         vec3 ray=at-lampOrigin;
         vec3 incoming=normalize(ray);
         vec3 eye=normalize(cameraPosition-at);
-        float align=dot(incoming,flashDirection);
-        float cone=.53*smoothstep(.84,.977,align)+.79*smoothstep(.965,.997,align);
-        float power=flashPower*cone/(1.+dot(ray,ray)*.085);
         float rough=clamp(roughBase+(relief.b-.5)*.65,.25,1.);
         float occlusion=relief.a;
         vec3 reflected=vec3(0.);
@@ -156,7 +154,7 @@ export function groundLight(kind, boxes, width, depth, lamp, reflection) {
         float incidence=max(0.,dot(n,-incoming));
         float shine=pow(max(0.,dot(n,normalize(eye-incoming))),mix(54.,6.,rough));
         diffuseColor.rgb*=.89+.16*dot(n,normalize(vec3(-.5,1.,-.4)));
-        diffuseColor.rgb+=vec3(1.,.934,.79)*power*(paint*(.47+.63*incidence)+.11*shine*(1.-rough));
+        diffuseColor.rgb+=firelight(ray)*(paint*(.47+.63*incidence)+.11*shine*(1.-rough));
         diffuseColor.rgb=occlusion*(diffuseColor.rgb+reflected);
       `);
     };

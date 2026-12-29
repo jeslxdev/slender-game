@@ -27,7 +27,7 @@ export function createTapePass(renderer, renderWorld, view, lamp, kind) {
   if (view) target.depthTexture = new T.DepthTexture(1,1);
   const size = new T.Vector2();
   const uniforms = {
-    ...(lamp && {flashPower: lamp.flashPower, flashDirection: lamp.flashDirection}),
+    ...(lamp && {flashPower: lamp.flashPower}),
     depthMap: {value:target.depthTexture},
     shadows: {value:new T.Color(shadows).convertLinearToSRGB()},
     highlights: {value:new T.Color(highlights).convertLinearToSRGB()},
@@ -56,28 +56,21 @@ export function createTapePass(renderer, renderWorld, view, lamp, kind) {
       uniform sampler2D recording;
       #ifdef FIELD_CAMERA
         uniform sampler2D depthMap;
-        uniform vec3 offsetEye, flashDirection, shadows, highlights;
+        uniform vec3 offsetEye, shadows, highlights;
         uniform float flashPower, density;
         uniform mat3 viewRotation;
         uniform vec4 frustum;
         uniform vec2 blurPixels;
         // Integrate along the eye ray, stopping at the first opaque surface.
-        // The lamp is offset from the camera, so the cone moves with the hand.
-        float shaft(vec2 uv) {
+        // Analytic integral of radial haze along the finite eye ray.
+        float glow(vec2 uv) {
           float depth=texture2D(depthMap,uv).r;
           float z=frustum.z/(1.-depth*frustum.w);
           vec3 ray=viewRotation*vec3((uv*2.-1.)*frustum.xy,-1.);
-          float stepLength=min(z,11.)*.2;
-          vec3 stride=ray*stepLength;
-          vec3 point=offsetEye+.5*stride;
-          float sum=0.;
-          for (int i=0;i<5;i++){
-            float d2=dot(point,point);
-            float cone=dot(point,flashDirection)*inversesqrt(max(.0001,d2));
-            sum+=smoothstep(.88,.996,cone)*smoothstep(.04,.38,d2)/(1.+.095*d2);
-            point+=stride;
-          }
-          return sum*stepLength*density*flashPower;
+          float along=dot(offsetEye,normalize(ray));
+          float closest=inversesqrt(max(.032,.032+dot(offsetEye,offsetEye)-along*along));
+          float endRay=along+min(z*length(ray),5.);
+          return density*.086*flashPower*closest*(atan(endRay*closest)-atan(along*closest));
         }
       #endif
       uniform float elapsed, reduced, captured, proximity, aspect, echo, light;
@@ -106,7 +99,7 @@ export function createTapePass(renderer, renderWorld, view, lamp, kind) {
                          +.17*texture2D(recording,uv+drag).rgb;
           }
           if (flashPower>.01 && captured<.5)
-            base+=vec3(1.,.90,.71)*shaft(uv)*(.31+base*.45);
+            base+=vec3(1.,.48,.13)*glow(uv)*(.31+base*.45);
         #endif
         if (echo > 0. && reduced < .5) {
           vec2 offset = vec2(.026 * sin(time * 3.1), .008) * echo;

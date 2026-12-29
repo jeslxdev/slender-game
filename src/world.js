@@ -1,3 +1,4 @@
+import { flameGLSL, facesThreat } from "./firelight.js";
 import { groundLight } from "./relief.js";
 import { nightSky, puddles, leafScatter } from "./night.js";
 import { powerLines, motes } from "./air.js";
@@ -7,7 +8,7 @@ import { noteLandmark } from "./landmarks.js";
 import { SITES, layout } from "./sites.js";
 import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
-import { serviceDoor, breakerTrim, batteryPack, curledPage } from "./details.js";
+import { serviceDoor, breakerTrim, lighterRefill, curledPage } from "./details.js";
 import { propTextures, lightProps } from "./patina.js";
 import { insideMarket, entrances, panelWidth } from "./roadside.js";
 import { figureMesh, figureParts, softBox } from "./figures.js";
@@ -866,9 +867,11 @@ export function createWorld(host) {
   scene.add(avatar.root);
   // Materiais do cenário que escurecem quando a luz cai.
   const powered = [];
-  // The battery powers the beam independently of the building's circuit.
+  // A small point light also reaches the skin, metal and other lit meshes.
+  const flameLight=new T.PointLight(0xffad5a,0,4,1.45);
+  scene.add(flameLight);
   const mainsLevel = { value: 1 };
-  const lamp = { flashPower: flash, flashDirection: direction, lampOrigin, mainsLevel };
+  const lamp = { flashPower: flash, lampOrigin, mainsLevel };
   const lighting = groundLight(kind, boxes, PLAN[0].length*TILE, PLAN.length*TILE, lamp, reflection);
   for (const [type, list] of Object.entries(geos)) {
     if (!list.length) continue;
@@ -926,12 +929,11 @@ export function createWorld(host) {
         "#include <begin_vertex>",
         "#include <begin_vertex>\nsheetPos=(modelMatrix*vec4(position,1.)).xyz;"
       );
-      shader.fragmentShader = "varying vec3 sheetPos; uniform vec3 lampOrigin, flashDirection; uniform float flashPower, mainsLevel;\n" +
+      shader.fragmentShader = "varying vec3 sheetPos; uniform vec3 lampOrigin; uniform float flashPower, mainsLevel;\n" + flameGLSL +
         shader.fragmentShader.replace("#include <color_fragment>", `
           #include <color_fragment>
           vec3 ray = sheetPos - lampOrigin;
-          float beam = smoothstep(.69,.95,dot(normalize(ray), flashDirection));
-          float bounce = flashPower * beam / (1. + dot(ray,ray)*.115);
+          vec3 glow = firelight(ray);
           // A narrow diffusion kernel under the paper fibres. Ink absorbs
           // most of the scattered light, preserving the pen strokes.
           vec2 stepUV=vec2(.005,.00375);
@@ -940,8 +942,8 @@ export function createWorld(host) {
                            texture2D(map,vMapUv+vec2(0.,stepUV.y)).rgb+
                            texture2D(map,vMapUv-vec2(0.,stepUV.y)).rgb);
           vec3 fibres=sqrt(max(vec3(0.),spread*diffuseColor.rgb));
-          diffuseColor.rgb=mix(diffuseColor.rgb,fibres,vec3(.14,.095,.054)*min(1.,bounce));
-          diffuseColor.rgb *= clamp(vec3(mainsLevel * .48) + vec3(1.,.965,.9)*bounce*.58, .08, 1.12);
+          diffuseColor.rgb=mix(diffuseColor.rgb,fibres,vec3(.14,.095,.054)*min(1.,glow.r));
+          diffuseColor.rgb *= clamp(vec3(mainsLevel * .48) + glow*.65, .08, 1.12);
         `);
     };
     const tack = new T.Mesh(pin, pinHead);
@@ -950,14 +952,14 @@ export function createWorld(host) {
     scene.add(sheet);
     return sheet;
   });
-  // Pilhas sobressalentes: três pares escondidos.
-  const pack = batteryPack();
+  // Três refis de fluido por mapa.
+  const pack = lighterRefill();
   const batteries = Array.from({ length: 3 }, () => {
     const group = pack.clone();
     scene.add(group);
     return group;
   });
-  // Coloca no cenário as páginas e as pilhas sorteadas para a partida.
+  // Coloca no cenário as páginas e os refis sorteados para a partida.
   const placeNotes = pages => notes.forEach((sheet, i) => {
     const p = mountPoint(...pages[i]);
     sheet.position.set(p.x, 1.5, p.z);
@@ -1050,7 +1052,7 @@ export function createWorld(host) {
   if (kind !== "market") {
     exitDetails(add, door, props, kind, TILE, HEIGHT);
     const frame = serviceDoor();
-    // Bake into world coordinates so the same flashlight falloff hits the door.
+    // Bake into world coordinates so the flame also reaches the door.
     frame.geometry.rotateY(door.yaw).translate(door.x,0,door.z);
     frame.material.dispose();
     frame.material = new T.MeshBasicMaterial({ vertexColors: true });
@@ -1096,7 +1098,7 @@ export function createWorld(host) {
     addScenery(scene, material, list, multiDraw, mirrored.has(material));
   }
   const rotate = ["garage","office","snow"].includes(kind) ? motors(machinery) : null;
-  const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,direction,rng,kind);
+  const dust = kind==="snow" ? null : motes(scene,flash,lampOrigin,rng,kind);
   const { enemy, pose, formed } = createSlender();
   scene.add(enemy);
   const mist = slenderMist(scene, scene.fog.density, kind === "snow");
@@ -1104,7 +1106,7 @@ export function createWorld(host) {
   // ground litter and leaves without a camera-relative particle veil.
   const snowfall = theme?.snow
     ? blizzard(scene, random, { count: 2600, size: .06, fall: 1.6, wind: 3.2, spread: 22 },
-        new T.Vector4(center(wallX), center(wallZ), TILE / 2 + .23), flash, lampOrigin, direction)
+        new T.Vector4(center(wallX), center(wallZ), TILE / 2 + .23), flash, lampOrigin)
     : null;
   // A abertura do menu olha do ponto inicial para o corredor mais longo.
   const view = (() => {
@@ -1167,13 +1169,12 @@ export function createWorld(host) {
     if (w && h) renderer.setDrawingBufferSize(w, h, pixelRatio(w, h, devicePixelRatio, next));
   }
   function render() {
-    if (avatar.root.visible) {
-      avatar.lens.getWorldPosition(lampOrigin.value);
-      avatar.lens.getWorldDirection(direction.value).negate();
-    } else {
-      camera.getWorldPosition(lampOrigin.value);
-      camera.getWorldDirection(direction.value);
-    }
+    if (avatar.root.visible) avatar.wick.getWorldPosition(lampOrigin.value);
+    else camera.getWorldPosition(lampOrigin.value);
+    flameLight.position.copy(lampOrigin.value);
+    flameLight.position.y+=.015;
+    flameLight.intensity=flash.value*.011;
+    camera.getWorldDirection(direction.value);
     const now = performance.now(),
       gap = (now - natureClock) / 1000,
       dt = Math.min(0.05, gap);
@@ -1209,12 +1210,8 @@ export function createWorld(host) {
   }
   const aim = new T.Vector3();
   function illuminates(x, y, z) {
-    aim.set(x, y, z).sub(lampOrigin.value);
-    return (
-      flash.value > 0 &&
-      aim.lengthSq() < 121 &&
-      aim.normalize().dot(direction.value) > 0.9
-    );
+    aim.set(x,y,z).sub(camera.position);
+    return facesThreat(aim.lengthSq(),aim.normalize().dot(direction.value),flash.value>0);
   }
   preview();
   new ResizeObserver(resize).observe(host);

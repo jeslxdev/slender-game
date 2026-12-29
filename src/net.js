@@ -189,8 +189,8 @@ function render() {
   }
   $("coop-mode-help").textContent =
     room.mode === "hunter"
-      ? "O anfitrião controla o Slender. Os outros fogem, recolhem as páginas e usam as lanternas para atordoá-lo."
-      : "Todos juntos contra o Slender. Páginas, pilhas e energia são do grupo. Vale a dificuldade escolhida pelo anfitrião.";
+      ? "O anfitrião controla o Slender. Os outros fogem, recolhem as páginas e encaram a figura com o isqueiro aceso para atordoá-la."
+      : "Todos juntos contra o Slender. Páginas, refis e energia são do grupo. Vale a dificuldade escolhida pelo anfitrião.";
   $("coop-visibility-row").hidden = !net.host;
   $("coop-visibility").checked = room.public !== false;
   $("coop-start").hidden = !net.host;

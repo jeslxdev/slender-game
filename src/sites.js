@@ -1,5 +1,5 @@
 // Lugares onde uma página pode aparecer. Cada partida sorteia oito deles e três
-// pontos para as pilhas a partir de uma semente. Em grupo, a semente vem do
+// pontos para os refis a partir de uma semente. Em grupo, a semente vem do
 // servidor, então todos veem o mesmo sorteio.
 import { MAP, rng } from "./maps.js";
 import { trail, landmarks } from "./highway.js";
@@ -113,7 +113,7 @@ function batteryTiles(pages, random) {
   return spots.map(([x, z]) => ({ x: center(x) + shift(), z: center(z) + shift() }));
 }
 
-/** Páginas e pilhas de uma partida. Sem semente, as páginas ficam no lugar original. */
+/** Páginas e refis de uma partida. Sem semente, as páginas ficam no lugar original. */
 export function layout(seed = null) {
   const random = rng(seed ?? 613);
   // Sementes vizinhas começam com números parecidos: descarta os primeiros.

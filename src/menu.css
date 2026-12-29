@@ -134,7 +134,7 @@ body[data-tab="terminal"] footer {
 .feed[data-map="nevasca"] {
   --lift: 1;
 }
-/* A luz da lanterna segue o ponteiro; no toque, varre a figura sozinha. */
+/* A luz do menu segue o ponteiro; no toque, varre a figura sozinha. */
 @property --beam-x {
   syntax: "<length-percentage>";
   inherits: true;

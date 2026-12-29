@@ -2,11 +2,11 @@
 import { pressure } from "./haunting.js";
 
 export const LEVELS = {
-  facil: { name: "Fácil", blurb: "Ele anda mais devagar, recua com menos luz e as pilhas duram mais.",
+  facil: { name: "Fácil", blurb: "Ele anda mais devagar, recua com menos luz e o fluido dura mais.",
     speed: .68, repel: .5, grace: 1.9, stalk: 1.6, drain: .65 },
   normal: { name: "Normal", blurb: "A perseguição original.",
     speed: 1, repel: 1, grace: 1, stalk: 1, drain: 1 },
-  dificil: { name: "Difícil", blurb: "Ele é mais rápido, aguenta mais luz e volta mais cedo. As pilhas duram menos.",
+  dificil: { name: "Difícil", blurb: "Ele é mais rápido, aguenta mais luz e volta mais cedo. O fluido dura menos.",
     speed: 1.14, repel: 1.25, grace: .7, stalk: .7, drain: 1.35 },
 };
 export const levelOf = id => (Object.hasOwn(LEVELS, id) ? id : "normal");

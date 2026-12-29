@@ -1,3 +1,4 @@
+import { flameGLSL } from "./firelight.js";
 import * as T from "three";
 
 // Texturas pequenas, geradas uma vez. A sujeira não muda entre partidas.
@@ -78,7 +79,7 @@ export function propTextures(canvasTexture, rng, garage) {
   return { steel, wood, glass, light, dial };
 }
 
-// Luz direcional por face e facho da lanterna sobre os lotes de objetos.
+// Luz ambiente por face e luz local do pavio nos lotes de objetos.
 export function lightProps(material, lamp) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
@@ -90,16 +91,14 @@ export function lightProps(material, lamp) {
       "#include <begin_vertex>",
       "#include <begin_vertex>\npropPos=position; propNormal=normal;"
     );
-    shader.fragmentShader = "varying vec3 propPos, propNormal; uniform float flashPower, mainsLevel; uniform vec3 flashDirection, lampOrigin;\n" +
+    shader.fragmentShader = "varying vec3 propPos, propNormal; uniform float flashPower, mainsLevel; uniform vec3 lampOrigin;\n" + flameGLSL +
       shader.fragmentShader.replace("#include <color_fragment>", `
         #include <color_fragment>
         vec3 delta = propPos - lampOrigin;
         vec3 n = normalize(propNormal);
         float facing = max(0., dot(n, normalize(vec3(-.5,1.,.35))));
-        float alignment = dot(normalize(delta),flashDirection);
-        float beam = .54*smoothstep(.82,.975,alignment)+.73*smoothstep(.965,.997,alignment);
         float incidence = .24 + .76*abs(dot(n,normalize(delta)));
         float ao = .60 + .40*smoothstep(.0,.45,propPos.y);
-        diffuseColor.rgb *= ao*(mainsLevel*(.49 + .55*facing) + vec3(1.,.97,.84)*flashPower*beam*incidence/(1.+dot(delta,delta)*.09));`);
+        diffuseColor.rgb *= ao*(mainsLevel*(.49 + .55*facing) + firelight(delta)*incidence);`);
   };
 }

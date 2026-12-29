@@ -10,7 +10,7 @@ function tiles(ch) {
 }
 
 export const ITEMS = [
-  { id: "battery", name: "Pilhas", price: 10, blurb: "+40% de lanterna" },
+  { id: "battery", name: "Fluido de isqueiro", price: 10, blurb: "+40% de fluido" },
   { id: "drink", name: "Energético", price: 8, blurb: "fôlego cheio" },
   { id: "gallon", name: "Galão vazio", price: 15, blurb: "para a gasolina" },
   { id: "salt", name: "Sal grosso", price: 12, blurb: "afasta a figura uma vez" },

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import { addScenery, adaptiveScale, pixelRatio } from "../src/rendering.js";
 import {
-  batteryPack,
+  lighterRefill,
   breakerTrim,
   curledPage,
   serviceDoor,
@@ -52,7 +52,7 @@ for (const multiDraw of [false, true]) {
 }
 
 test("detalhes rígidos usam uma malha por objeto e as folhas curvam para fora", () => {
-  for (const model of [serviceDoor(), batteryPack(), breakerTrim()]) {
+  for (const model of [serviceDoor(), lighterRefill(), breakerTrim()]) {
     assert.ok(model.isMesh && !Array.isArray(model.material));
     assert.equal(
       model.geometry.attributes.color.count,

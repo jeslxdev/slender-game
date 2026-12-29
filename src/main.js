@@ -79,7 +79,7 @@ const shapes = {
   signal: '<path d="M3 19v-3m5 3v-7m5 7V8m5 11V4" stroke-width="3"/>',
   pause: '<path d="M8 5v14m8-14v14" stroke-width="3"/>',
   run: '<circle cx="15" cy="4" r="2"/><path d="m6 11 4-4 4 1 3 5h4m-8-5-3 6 4 3v5m-4-9-4 7H2"/>',
-  light: '<path d="M6 3h12l-2 6-2 2v10h-4V11L8 9zM8 7h8"/>',
+  light: '<path d="M12 2c1 5-6 6-6 13a6 6 0 0 0 12 0c0-4-2-7-3-8 0 3-1 4-2 4 1-4 0-7-1-9zM10 20c-2-3 1-5 2-7 1 3 4 4 2 7"/>',
 };
 const icon = (name) =>
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -266,7 +266,7 @@ const input = controller(), pad = input.state;
 const xbox = [
   ["Mover / olhar", "Analógicos E / D"],
   ["Correr", "LB, RT ou LS"],
-  ["Interagir / lanterna", "A / X"],
+  ["Interagir / isqueiro", "A / X"],
   ["Salto do caçador", "Y"],
   ["Comprar", "↑ ↓ ← →"],
   ["Pausar / voltar", "Menu / B"],
@@ -277,14 +277,14 @@ const controls = isTouch()
       ["Olhar", "Arrastar a tela"],
       ["Coletar / sair", "Tocar na ação"],
       ["Correr", "Segurar corrida"],
-      ["Lanterna", "Botão de luz"],
+      ["Isqueiro", "Botão de chama"],
     ]
   : [
       ["Mover", "W A S D"],
       ["Olhar", "Mouse / setas ← →"],
       ["Correr", "Shift"],
       ["Coletar / abrir", "E"],
-      ["Lanterna", "F"],
+      ["Isqueiro", "F"],
       ["Pausar", "Esc / P"],
     ];
 $("models").onclick = () => {
@@ -481,7 +481,7 @@ function start(seed) {
     restPhase: 0,
     pages: new Set(),
     light: true,
-    // Carga da lanterna (1 = cheia); dura uns dois minutos e meio ligada.
+    // Fluido do isqueiro. Um tanque cheio dura 150 s na dificuldade normal.
     battery: 1,
     batteries: new Set(),
     errands: freshErrands(),
@@ -565,7 +565,7 @@ function start(seed) {
     session.hunter
       ? "Você é o Slender. Pegue todos antes que escapem. [Q] salta para perto de alguém."
       : session.hunted
-        ? "O Slender é outro jogador. Recupere as páginas e use a lanterna para atordoá-lo."
+        ? "O Slender é outro jogador. Recupere as páginas e olhe para ele de perto com o isqueiro aceso."
         : HIGHWAY
           ? "Recupere as 8 páginas, abasteça a viatura e fuja pela rodovia."
           : "Recupere as 8 páginas e volte à porta de saída.",
@@ -881,8 +881,8 @@ function buy(i) {
 function lampLabel() {
   const s = session;
   $("lamp-state").textContent =
-    "LANTERNA " +
-    (s.battery <= 0 ? "SEM PILHAS" : s.light ? "LIGADA" : "DESLIGADA") +
+    "ISQUEIRO " +
+    (s.battery <= 0 ? "VAZIO" : s.light ? "ACESO" : "APAGADO") +
     " • " +
     Math.ceil(s.battery * 100) +
     "%";
@@ -890,7 +890,7 @@ function lampLabel() {
 function light() {
   if (session.dead) return;
   if (!session.light && session.battery <= 0) {
-    note("Sem pilhas. Procure outras pelo mapa.", 3);
+    note("Sem fluido. Procure um refil pelo mapa.", 3);
     return;
   }
   session.light = !session.light;
@@ -1007,7 +1007,7 @@ function chase(dt) {
     s.grace = 1.2;
     sound.effect("rush", .31, from(s.enemyX, s.enemyZ));
   }
-  // Com mais páginas é preciso iluminar o rosto por mais tempo.
+  // Com mais páginas é preciso manter o olhar por mais tempo.
   if (s.gaze >= repelTime(s)) {
     sound.effect("rush", .31, from(s.enemyX, s.enemyZ));
     relocate();
@@ -1062,6 +1062,7 @@ function captured() {
   game.inert = true;
   game.classList.add("captured");
   world.avatar.root.visible = false;
+  world.flash.value = 0;
   stopCapture = playCapture(world, game, sound, (still) => {
     stopCapture = null;
     if (!s.coop || !net.active) return finish(false, "", still);
@@ -1124,7 +1125,7 @@ function netTick(dt) {
   }
 }
 // Caçador: anda com o Slender pelas teclas, pega quem encostar e é
-// atordoado quando uma lanterna o ilumina por tempo demais.
+// atordoado quando encarado de perto à luz de uma chama.
 function hunterControl(dt) {
   const s = session;
   s.grace = Math.max(0, s.grace - dt);
@@ -1135,7 +1136,7 @@ function hunterControl(dt) {
   if (s.gaze > 1.4) {
     s.gaze = 0;
     banish();
-    note("Uma lanterna te expulsou. Espere para voltar.", 3);
+    note("A chama te expulsou. Espere para voltar.", 3);
   }
   let vx = 0,
     vz = 0;
@@ -1274,7 +1275,7 @@ function targeting() {
         : near === "exit"
         ? exitAction(HIGHWAY, s)
         : String(near).startsWith("bat-")
-          ? "Pegar pilhas"
+          ? "Pegar fluido de isqueiro"
           : "Recolher página");
     if (button.textContent !== label) button.textContent = label;
   }
@@ -1352,7 +1353,7 @@ function interact() {
     if (s.coop) net.send({ k: "bat", i });
     s.battery = Math.min(1, s.battery + 0.4);
     sound.effect("battery");
-    note("Pilhas trocadas • lanterna " + Math.ceil(s.battery * 100) + "%", 3);
+    note("Isqueiro reabastecido • " + Math.ceil(s.battery * 100) + "%", 3);
     lampLabel();
     targeting();
     return;
@@ -1390,7 +1391,7 @@ function collectPage(id, mine, who) {
     s.hunt = true;
     if (!s.coop || net.host) relocate();
     note(
-      "Página recuperada. Se a figura se aproximar, ilumine o rosto dela.",
+      "A menos de 6 m, encare o rosto da figura com o isqueiro aceso.",
       6,
     );
   } else if (!mine || s.pages.size === 8)
@@ -1422,8 +1423,8 @@ function update(dt) {
     s.battery = Math.max(0, s.battery - dt * batteryDrain(s.level));
     if (s.battery <= 0) {
       s.light = false;
-      note("As pilhas acabaram.", 3);
-    } else if (before > 20 && s.battery * 100 <= 20) note("Pilhas fracas.", 3);
+      note("Acabou o fluido do isqueiro.", 3);
+    } else if (before > 20 && s.battery * 100 <= 20) note("Pouco fluido no isqueiro.", 3);
     if (Math.ceil(s.battery * 100) !== before) lampLabel();
   }
   if (pad.yaw || pad.pitch) look(pad.yaw * dt * 1080, pad.pitch * dt * 815);
@@ -1576,14 +1577,6 @@ function draw(alpha) {
   world.enemy.rotation.y = s.enemyYaw;
   if (world.enemy.visible)
     world.pose(s.enemyPhase, s.enemyGait, s.time, s.interference);
-  // Com pouca carga a luz enfraquece e falha.
-  const weak = s.battery < 0.2,
-    flicker = weak && !reducedMotion.matches && Math.sin(s.time * 12.1) > .91 && Math.sin(s.time * 3.8) > .3;
-  world.flash.value = s.hunter
-    ? 0.7
-    : s.light
-      ? 1.5 * (weak ? 0.45 + s.battery * 2.75 : 1) * (flicker ? .35 : 1)
-      : 0;
   world.avatar.pose({
     x,
     y: eye - 1.58,
@@ -1597,7 +1590,7 @@ function draw(alpha) {
     lift,
     aspect: world.camera.aspect,
     light: s.light,
-    battery: s.battery,
+    fuel: s.battery,
     reset: s.time === 0,
     dt,
     reduced: reducedMotion.matches,
@@ -1608,7 +1601,7 @@ function draw(alpha) {
     world.avatar.root.visible = false;
     world.enemy.visible = false;
   }
-  if (!s.hunter) world.flash.value *= world.avatar.beamStrength;
+  world.flash.value = s.hunter ? 0 : 1.65 * world.avatar.flamePower;
   const focus = $("focus");
   const progress = s.dead || !s.hunt || !s.light ? 0 : Math.min(1, s.gaze / repelTime(s));
   if (focus.hidden !== !progress) focus.hidden = !progress;
