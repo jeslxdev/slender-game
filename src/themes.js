@@ -1,6 +1,7 @@
+import { canopy, island, storefront, aisleEnds, coldCases, checkout } from "./station.js";
 import { rng } from "./maps.js";
 import { woodland, highwayFloor, drawLandmarks } from "./highway.js";
-import { sedan, roadLights, stationSign } from "./roadside.js";
+import { sedan, roadLights, stationSign, doorMats } from "./roadside.js";
 // Aparência de cada tipo de mapa: texturas pintadas em canvas, céu, névoa, luz e
 // adereços low-poly. O escritório (Nível 0) continua no caminho original do world.js.
 
@@ -153,7 +154,8 @@ export const THEMES = {
     fixture(add, lx, lz, mats, height, side, x, z) {
       if (z >= 13 && z <= 18) {
         // Calha fluorescente do mercado.
-        add.box(0.3, 0.08, 2.2, lx, height - 0.06, lz, mats.sodium);
+        add.box(.38,.08,2.4,lx,height-.06,lz,mats.pole);
+        for(const dx of [-.1,.1]) add.box(.065,.04,2.29,lx+dx,height-.117,lz,mats.tube);
         return;
       }
       if (z >= 8 && z <= 11) return; // a luz do posto vem da marquise
@@ -195,20 +197,16 @@ export const THEMES = {
       const branches = rng(47219);
       for (const { x, z, h } of woodland(plan, c))
         broadTree(add, x, z, h, branches, mats, true);
-      const x0 = c(7) - T / 2, x1 = c(19) + T / 2, z0 = c(8) - T / 2, z1 = c(11) + T / 2;
-      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      // Marquise do posto com faixa vermelha e luzes embutidas.
-      add.box(x1 - x0, 0.5, z1 - z0, mx, 5.3, mz, mats.canopy);
-      add.box(x1 - x0 + 0.05, 0.3, z1 - z0 + 0.05, mx, 5.25, mz, mats.stripe);
-      for (const lx of [c(8), c(11), c(14), c(17)]) for (const lz of [c(9), c(11)]) add.box(1.2, 0.04, 0.6, lx, 5.03, lz, mats.sodium);
+      canopy(add,mats);
+      storefront(add,mats,sign);
+      coldCases(add,mats,sign);
+      aisleEnds(add,mats,sign);
+      checkout(add,mats);
       plan.forEach((row, z) =>
         [...row].forEach((v, x) => {
           const cx = c(x), cz = c(z);
           if (v === "P") {
-            const number = String(1 + (x - 9) / 3 + (z - 8) * 2).padStart(2, "0");
-            add.box(.97,.69,.4,cx,3.32,cz,mats.pole);
-            for (const face of [-1,1])
-              sign(number,"#90281d","#fff1cb",cx,3.32,cz+face*.204,face>0?0:Math.PI,.91,.63);
+            island(add,mats,sign,x,z);
             add.card(4.18,3.26,cx,.015,cz,mats.shade,-Math.PI/2);
             add.box(3.2, 0.25, 2.4, cx, 0.125, cz, mats.curb);
             add.box(0.35, 5.0, 0.35, cx, 2.6, cz, mats.canopy);
@@ -221,22 +219,22 @@ export const THEMES = {
           } else if (v === "C") {
             highwayCar(add, cx, cz, x % 3 === 1 ? mats.carBlue : x < 10 ? mats.carRed : mats.metal, mats, x % 2 === 0);
           } else if (v === "A") {
-            add.box(0.2, 1.92, T, cx, 0.96, cz, mats.shelf);
+            add.box(.2,1.92,z===15?T:T-.19,cx,.96,cz+(15-z)*.095,mats.shelf);
             const goods = [mats.prodA, mats.prodB, mats.prodC, mats.prodD];
             for (const side of [-1, 1])
               add.box(0.08, 1.92, 0.08, cx + side * 0.75, 0.96, cz - 1.75, mats.metal);
             for (let level = 0; level < 4; level++) {
               const y = 0.18 + level * 0.47;
-              add.box(1.62, 0.065, T, cx, y - 0.033, cz, mats.shelf);
+              add.box(1.62,.065,z===15?T:T-.19,cx,y-.033,cz+(15-z)*.095,mats.shelf);
               for (const side of [-1, 1]) for (let k = 0; k < 10; k++) {
-                const seed = x * 13 + z * 7 + k * 5 + level + side;
-                const px = cx + side * 0.62, pz = cz - 1.56 + k * 0.345;
+                const seed = (x*13 + z*17 + k*5 + level*7 + side*3 + z*k) % 37;
+                const px = cx + side * .62, pz = cz - 1.428 + k * .317;
                 if (k % 3 === 1)
                   add.box(0.03, 0.05, 0.15, cx + side * 0.815, y - 0.03, pz, mats.lineWhite);
-                if (seed % 7 < 2) continue;
-                const label = goods[(level + x + Math.floor(k / 3)) % 4];
-                if (level === 1 || level === 2) {
-                  const bottle = level === 1;
+                if (seed < (x===16 ? 22 : 9) || (level===3 && z===16)) continue;
+                const label = goods[(level + x/2 + z + Math.floor(k / 4)) % 4];
+                if (x===14 || (x!==12 && (level===1 || level===2))) {
+                  const bottle = level===1 || (x===14 && level!==2);
                   const h = bottle ? 0.27 : 0.22;
                   add.cyl(0.09, h, px, y + h / 2, pz, label, 0, 0, 8);
                   add.cyl(0.094, 0.05, px, y + 0.13, pz, mats.lineWhite, 0, 0, 8);
@@ -251,17 +249,11 @@ export const THEMES = {
                 }
               }
             }
-          } else if (v === "K") {
-            add.box(T, 0.05, 1.44, cx, 1.07, cz, mats.metal);
-            add.box(0.54, 0.12, 0.46, cx + 0.6, 1.14, cz - 0.16, mats.tire);
-            add.box(0.38, 0.17, 0.02, cx + 0.6, 1.29, cz - 0.21, mats.prodD);
-            add.box(3.6, 1.05, 1.4, cx, 0.525, cz, mats.counter);
-            add.box(0.5, 0.35, 0.4, cx + 0.6, 1.25, cz, mats.screen);
           }
         }),
       );
       // Telhado do mercado.
-      add.box(c(18) - c(8) + T + 0.4, 0.35, c(19) - c(12) + T + 0.4, (c(8) + c(18)) / 2, height + 0.17, (c(12) + c(19)) / 2, mats.roof);
+      add.box(c(18) - c(8) + T + 0.4, 0.35, c(19) - c(12) + T + 0.4, (c(8) + c(18)) / 2, height + 0.19, (c(12) + c(19)) / 2, mats.roof);
       // Faixas da rodovia.
       for (let x = 0.6; x < (plan[0].length - 1) * T; x += 4) add.box(2.2, 0.02, 0.16, x, 0.012, 5 * T, mats.lineYellow);
       for (const zz of [3 * T + 0.3, 7 * T - 0.3]) add.box((plan[0].length - 2) * T, 0.02, 0.14, plan[0].length * T / 2, 0.012, zz, mats.lineWhite);
@@ -280,7 +272,7 @@ export const THEMES = {
         add.box(4.6,1.17,.31,x,height+.8,z,mats.pole);
         sign(title,"#1f3a5a","#f2e8cb",x,height+.8,z+face*.162,yaw,4.4,1.04);
         add.box(3.6,.03,.27,x,.015,z,mats.metal);
-        add.box(2.08,.027,1.24,x,.016,z-face*.93,mats.tire);
+
         for(const side of [-1,1]) {
           add.box(.13,1.34,.12,x+side*1.53,height+.7,z-face*.17,mats.metal);
           add.box(.12,2.72,.18,x+side*1.75,1.36,z,mats.pole);
@@ -290,6 +282,10 @@ export const THEMES = {
         add.box(4.99,.1,.97,x,height-.04,z+face*.39,mats.roof);
         add.box(4.99,.08,.06,x,height-.08,z+face*.87,mats.stripe);
         add.box(2.52,.045,.21,x,height-.113,z+face*.59,mats.sodium);
+      }
+      for(const {x,z,width,depth} of doorMats) {
+        add.box(width,.027,depth,x,.016,z,mats.tire);
+        for(const dx of [-.95,.95])add.box(.023,.004,depth-.09,x+dx,.031,z,mats.shelf);
       }
       // Checkout identification hangs above the actual clerk.
       for (const u of [-.8,.8]) add.box(.024,.42,.024,c(10)+.6+u,height-.2,c(18),mats.metal);

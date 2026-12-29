@@ -73,3 +73,32 @@ test("Rodovia 47: travessia da antiga barreira, troncos sólidos e oito páginas
   }
   assert.equal(p.clearSight(tree.x, tree.z - 1, tree.x, tree.z + 1), false);
 });
+
+test("as vitrines, geladeiras e seções mantêm livres as portas e os locais das páginas", async()=>{
+  const { windows, chillers, aisles, islandNumber }=await import("../src/station.js");
+  const { PLAN }=await import("../src/level.js");
+  const { SITES }=await import("../src/sites.js");
+  for(const [row,cols] of [[12,windows],[19,chillers]]){
+    for(const x of cols){
+      assert.equal(PLAN[row][x],"B");
+      assert.ok(!SITES.some(([a,b])=>a===x && Math.abs(row-b)===1));
+    }
+  }
+  for(const [x] of aisles)for(let z=14;z<=16;z++)assert.equal(PLAN[z][x],"A");
+  const pumps=[];
+  PLAN.forEach((row,z)=>[...row].forEach((tile,x)=>{
+    if(tile==="P")pumps.push(islandNumber(x,z));
+  }));
+  assert.deepEqual(pumps,[1,2,3,4,5,6,7,8]);
+});
+
+test("a passada muda nos dois tapetes e volta ao piso da loja logo depois",async()=>{
+  const { stepAt }=await import("../src/foley.js");
+  for(const [i,{x,z}] of entrances.entries()){
+    const dir=i===0 ? 1 : -1;
+    assert.equal(stepAt("market",x,z+dir*.93),"mat");
+    assert.equal(stepAt("market",x+1.16,z+dir*.93),"vinyl");
+    assert.equal(stepAt("market",x,z+dir*1.7),"vinyl");
+    assert.equal(stepAt("office",x,z+dir*.93),"office");
+  }
+});

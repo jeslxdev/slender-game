@@ -46,7 +46,8 @@ export function soundSystem() {
   }
 
   const buffers = new Map();
-  let lastStep = 0, pulse = null, nextBeat = 0;
+  const lastStep = [0,0];
+  let pulse = null, nextBeat = 0;
   // `place`: número de -1 a 1 (esquerda e direita) ou um ponto do mundo
   // { x, z, y, muffled }, com direção em volta da cabeça e eco da sala.
   function effect(kind, volume = .31, place = 0, speed = 1, delay = 0, variant = 0) {
@@ -84,10 +85,13 @@ export function soundSystem() {
   }
 
   function step(kind, intensity, place, pursuer = false) {
-    lastStep = (lastStep + 1 + Math.floor(Math.random() * 3)) % 4;
-    const speed = (.93 + Math.random() * .14) * (pursuer ? .76 : 1);
-    const gain = pursuer ? .26 : kind === "office" ? .145 : .18;
-    effect(kind, gain * intensity, place, speed, 0, lastStep);
+    const index=Number(pursuer);
+    lastStep[index]=(lastStep[index]+1+Math.floor(Math.random()*3))%4;
+    const running=!pursuer && intensity>1.04;
+    const speed=(.965+Math.random()*.07)*(pursuer ? .79 : running ? 1.06 : 1);
+    const soft=kind==="office" || kind==="mat";
+    const gain=pursuer ? .23 : soft ? .11 : .141;
+    effect(kind, gain*intensity, place, speed, 0, lastStep[index]+(running ? 4 : 0));
   }
 
   function heartbeat(effort) {

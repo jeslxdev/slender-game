@@ -14,6 +14,17 @@ export function sceneryPlan() {
     for (const {x,z} of roadLights) items.push({model:"transformador",x,y:0,z,yaw:0,scale:1});
     return { items, solids, walls };
   }
+  if (kind === "office") {
+    // The two risers terminate the pipe runs. Both fans exhaust through
+    // the south perimeter of the maintenance bay, away from the archive.
+    for (const [tx,tz,model] of [[9,19,"coletor"],[17,19,"coletor"],
+        [10,23,"exaustor"],[21,23,"exaustor"]]) {
+      items.push({model,x:center(tx),y:0,z:(tz+1)*TILE,yaw:Math.PI,scale:1});
+      solids.add(tx+","+(tz+1));
+      walls.add([tx,tz,0,1].join(","));
+    }
+    return {items,solids,walls};
+  }
   const wild = kind === "forest" || kind === "snow";
   const keep = [EXIT, ...PAGES, breakerTile()];
   const candidates = [];
@@ -24,19 +35,18 @@ export function sceneryPlan() {
       const tx = x+dx, tz = z+dz;
       if (!free(tx,tz) || furnished(tx,tz)) continue;
       const d = Math.hypot(tx-SPAWN[0],tz-SPAWN[1]);
-      if (kind === "office" && tx >= 7 && tx <= 11 && tz >= 11 && tz <= 14) continue;
       const score = ((x*73856093 ^ z*19349663 ^ tx*83492791 ^ tz*4049) >>> 0) % 997;
       candidates.push({x,z,dx,dz,d,score});
     }
   }));
-  const [limit, spacing] = { office:[14,5], garage:[12,5], snow:[5,8], forest:[18,4] }[kind];
+  const [limit, spacing] = { garage:[12,5], snow:[5,8], forest:[18,4] }[kind];
   const chosen = [];
   // Place one near the starting area, then distribute the rest across the map.
   candidates.sort((a,b) => a.d-b.d || a.score-b.score);
   function place({x,z,dx,dz,score}) {
     if (items.length >= limit || chosen.some(([i,j]) => Math.hypot(x-i,z-j) < spacing)) return;
     const model = wild ? (kind === "snow" ? "estacao" : "tronco")
-      : ((items.length + Number(kind === "office")) % 2 ? "coletor" : "exaustor");
+      : (items.length % 2 ? "coletor" : "exaustor");
     const offset = wild ? 0 : TILE/2;
     const scale = kind === "forest" ? .8+.2*(score/997) : 1;
     items.push({ model, x:center(x)+dx*offset, y:0, z:center(z)+dz*offset,
@@ -52,7 +62,6 @@ export function sceneryPlan() {
   const middle = [];
   PLAN.forEach((row,z)=>[...row].forEach((cell,x)=>{
     if(cell!=="." || furnished(x,z) || keep.some(([a,b])=>Math.abs(a-x)+Math.abs(b-z)<=1)) return;
-    if(kind==="office" && x>=7 && x<=11 && z>=11 && z<=15) return;
     if(kind==="garage" && z%6===3) return;
     const across = PLAN[z][x-1]==="#" && PLAN[z][x+1]==="#";
     const along = PLAN[z-1]?.[x]==="#" && PLAN[z+1]?.[x]==="#";

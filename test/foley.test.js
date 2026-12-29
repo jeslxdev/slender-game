@@ -44,3 +44,21 @@ test("os efeitos têm sinal limitado e terminam sem estalo", () => {
     assert.ok(Math.abs(data.at(-1)) < .005, kind);
   }
 });
+
+test("passos de caminhada e corrida mantêm volume estável, sem corte nem estalo",()=>{
+  for(const floor of ["office","mat","vinyl","lot","garage","road","trail","forest","snow"]){
+    for(const rate of [24000,48000]){
+      let min=Infinity,max=0;
+      for(let v=0;v<8;v++){
+        const sound=renderFoley(floor,rate,v);
+        assert.ok(sound.every(x=>Math.abs(x)<1),floor);
+        assert.ok(Math.abs(sound.at(-1))<.001);
+        const energy=sound.reduce((e,x)=>e+x*x,0)/rate;
+        min=Math.min(min,energy);
+        max=Math.max(max,energy);
+      }
+      assert.ok(min>.0005 && max/min<2,floor);
+      assert.notDeepEqual(renderFoley(floor,rate,0),renderFoley(floor,rate,4));
+    }
+  }
+});

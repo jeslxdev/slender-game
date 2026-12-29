@@ -65,6 +65,9 @@ export const entrances = [
   { x: center(13), z: 12 * TILE },
   { x: center(16), z: 20 * TILE },
 ];
+export const doorMats = entrances.map(({x,z},i) => ({
+  x, z:z+(i===0 ? .93 : -.93), width:2.08, depth:1.24,
+}));
 export const panelWidth = TILE / 4;
 // The lamp arms overhang the road, but only the bases obstruct walking.
 export const roadLights = [3,10,17,24,31,38].map(column => ({

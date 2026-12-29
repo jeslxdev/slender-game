@@ -1,4 +1,6 @@
 import { highwayFloor } from "./highway.js";
+import { TILE } from "./level.js";
+import { doorMats } from "./roadside.js";
 
 export function footSurface(kind, tx, tz) {
   if (kind !== "market") return kind;
@@ -6,10 +8,18 @@ export function footSurface(kind, tx, tz) {
   return floor === "floor" ? "forest" : floor;
 }
 
+// The entrance mats are smaller than one terrain tile.
+export function stepAt(kind,x,z){
+  if(kind==="market" && doorMats.some(mat=>
+    Math.abs(x-mat.x)<mat.width/2 && Math.abs(z-mat.z)<mat.depth/2)) return "mat";
+  return footSurface(kind,Math.floor(x/TILE),Math.floor(z/TILE));
+}
+
 // Short, reusable mono buffers synthesized at the device sample rate.
 // Frequency of the body impact, sole texture, scuff duration, loose grains, room return.
 const surfaces = {
-  office: [89, 490, .21, 1, .025],
+  office: [94, 590, .235, 0, .019],
+  mat: [77, 360, .168, 0, .009],
   garage: [148, 2450, .094, 3, .26],
   road: [122, 1810, .13, 18, 0],
   lot: [144, 2030, .085, 3, .05],
@@ -55,6 +65,21 @@ export function renderFoley(kind, rate, variation = 0) {
       brush(at + seconds * t, .006 + rand() * .032, hz * (.4 + rand()), gain * rand() * (1 - .7 * t));
     }
   }
+  // Cushioning filters the force transmitted by a rubber sole. A second
+  // low-pass smooths the sharp transients left by a single noise filter.
+  function contact(at,seconds,hz,gain) {
+    const start=Math.round(rate*at), total=Math.round(seconds*rate);
+    const a=1-Math.exp(-tau*hz);
+    let low=0,body=0,dc=0;
+    for(let i=0;i<total;i++){
+      const t=i/total;
+      low+=a*(rand()*2-1-low);
+      body+=a*(low-body);
+      dc+=a*.245*(body-dc);
+      const pressure=Math.min(1,i/(rate*.009))*(1-t)**3;
+      samples[start+i]+=(body-dc)*pressure*gain/Math.sqrt(a);
+    }
+  }
   function room(amount) {
     if (!amount) return;
     for (const delay of [.037, .063, .101, .159]) {
@@ -65,25 +90,55 @@ export function renderFoley(kind, rate, variation = 0) {
   }
   if (surfaces[kind]) {
     const [hz, texture, tail, count, reflection] = surfaces[kind];
-    const heel = .022 + rand() * .02, toe = heel + .049 + .046 * rand();
-    const soft = kind === "office" || kind === "snow" || kind === "forest" || kind === "trail";
-    brush(0, .096, texture * .45, .17, .28);
-    impact(heel, hz * (.89 + rand() * .22), soft ? .35 : .43, soft ? .22 : .14);
-    brush(heel, tail, texture, soft ? .21 : .35);
-    impact(toe, hz * .74, .18 + rand() * .09, .195);
-    brush(toe, tail, texture * .57, .29, .15);
-    brush(toe + .025 + rand() * .045, .24, texture * .87, .08 + rand() * .16, .23);
-    grains(heel, tail, count, texture * 1.8, kind === "snow" ? .21 : .34);
-    if (kind === "snow") {
-      brush(toe, .34, 870, .55, .19);
-      grains(toe, .17, 31, 1400, .3);
+    const run=variation>=4;
+    const soft=["office","mat","forest","trail","snow"].includes(kind);
+    const heel=.007+rand()*.008, toe=heel+(run ? .026 : .054)+rand()*.018;
+    const roll=run ? .76 : 1;
+    // Shoe contact is a short noise impulse filtered by the sole. Avoid the
+    // pitch sweep used for doors, machinery and the heartbeat.
+    const weight=hz*(.86+.23*rand());
+    brush(0,.071,texture*.47,.067,.21);
+    contact(heel,roll*(soft ? .245 : .186),weight*1.39,run ? 1.29 : 1.08);
+    contact(heel+.006,roll*.129,weight*3.04,.39);
+    brush(heel,soft ? .096 : .048,texture,soft ? .087 : .28,.064);
+    contact(toe,roll*.19,weight*1.33,run ? .79 : .65);
+    brush(toe,.061,texture*.68,soft ? .10 : .23,.12);
+    // Fabric and rubber roll forward after heel contact. Under acceleration
+    // the shoe spends less time on the floor and pushes off more sharply.
+    const push=toe+roll*(.061+.052*rand());
+    brush(push,roll*tail,texture*.9,.088+.061*rand(),.19);
+    grains(heel,tail*roll,count,texture*1.55,kind==="snow" ? .19 : .28);
+    if(kind==="office" || kind==="mat"){
+      brush(heel+.019,tail,kind==="mat" ? 470 : 810,.237,.26);
+      brush(toe+.027,.134,texture*1.62,.1,.23);
+    } else if (kind==="road" || kind==="trail"){
+      grains(push,.108,kind==="road" ? 10 : 19,kind==="road" ? 3750 : 2140,.23);
+      brush(heel+.016,.154,texture*.68,.16,.14);
+    } else if (kind==="lot" || kind==="garage"){
+      brush(heel+.012,.045,970,.32,.094);
+      brush(toe+.013,.055,2060,.15,.07);
+    } else if (kind==="vinyl"){
+      brush(heel+.006,.029,4100,.28,.09);
+      brush(push,.091,1560,.225,.24);
+    } else if(kind==="snow"){
+      brush(toe,.307,870,.42,.19);
+      grains(toe,.174,35,1520,.284);
+    } else if(kind==="forest"){
+      grains(toe,.245,27,6500,.364);
+      brush(0,.284,2210,.19,.29);
     }
-    if (kind === "forest") {
-      grains(toe, .27, 26, 7400, .48);
-      brush(0, .32, 2210, .17, .29);
+    // Dampen grit on absorbent floors and roll off hiss at every sample rate.
+    const cut=kind==="mat" ? 1040 : kind==="office" ? 1580 : soft ? 4100 : 5350;
+    const rolloff=1-Math.exp(-tau*cut);
+    let low=0,peak=0,energy=0;
+    for(let i=0;i<samples.length;i++){
+      low+=rolloff*(samples[i]-low);
+      samples[i]=low;
+      peak=Math.max(peak,Math.abs(low));
+      energy+=low*low;
     }
-    if (kind === "trail") grains(heel, .14, 14, 2750, .24);
-    if (kind === "vinyl") brush(toe + .022, .09, 1120, .32, .17);
+    const scale=Math.min(.68/peak,.089*Math.sqrt(.25*rate/energy));
+    for(let i=0;i<samples.length;i++) samples[i]*=scale;
     room(reflection);
   } else if (kind === "vent") {
     brush(0, 1.76, 175, .68, .28);

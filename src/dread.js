@@ -119,7 +119,7 @@ const marks = [
 ];
 
 /** Marcas nas paredes, em pontos fixos de cada mapa. */
-export function wallMarks(scene, plan, free, center, tile, height, canvasTexture, rng) {
+export function wallMarks(scene, plan, free, center, tile, height, canvasTexture, rng, reserved = null) {
   const pick = rng(1777);
   const decal = tex => new T.MeshBasicMaterial({
       // Multiplica a cor já iluminada da parede, inclusive durante apagões.
@@ -158,6 +158,7 @@ export function wallMarks(scene, plan, free, center, tile, height, canvasTexture
       if (v !== "." || count > 110) return;
       for (const [dx, dz] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
         if (free(x + dx, z + dz) || pick() > 0.12) continue;
+        if (reserved?.has([x,z,dx,dz].join(','))) continue;
         const hand = pick() < 0.29;
         const choices = hand ? hands : materials;
         const index = Math.floor(pick() * choices.length);

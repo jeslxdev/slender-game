@@ -6,6 +6,8 @@ import { sceneryPlan } from "./sceneryPlan.js";
 import { installScenery, motors } from "./scenery.js";
 import { noteLandmark } from "./landmarks.js";
 import { SITES, layout } from "./sites.js";
+import { windows, chillers, aisles, aisleLight } from "./station.js";
+import { booth, receptionFaces, reception, ceilingServices } from "./office.js";
 import { intake } from "./intake.js";
 import { exitDetails } from "./architecture.js";
 import { serviceDoor, breakerTrim, lighterRefill, curledPage } from "./details.js";
@@ -316,6 +318,8 @@ export function createWorld(host) {
   const scenery = sceneryPlan();
   const machinery = installScenery(push, scenery.items, wear);
   const props = {
+    ...(kind==="market" && {tube:mat(0xdbebe4,wear.light),cabinet:mat(0x998a72,wear.steel),
+      pane:new T.MeshBasicMaterial({color:0x619aad,side:T.DoubleSide,transparent:true,opacity:.22,depthWrite:false})}),
     headlamp: mat(0xf1ebd4, wear.light),
     tail: mat(0xac2119, wear.light),
     dial: mat(0xffffff, wear.dial),
@@ -551,8 +555,14 @@ export function createWorld(host) {
       }),
     );
   }
-  const emergency = mat(0xdc9362),
-    pipe = mat(0x575344);
+  const emergency = mat(0xdc9362);
+  if(kind==="office"){
+    const cabinet=mat(0x988e6b,wear.steel);
+    const pane=new T.MeshBasicMaterial({color:0x94a795,transparent:true,opacity:.18,depthWrite:false});
+    reception(add,{...props,cabinet,pane,bulb},
+      text=>mat(0xffffff,sign(text,"#202f29","#eee0ae",384)));
+    ceilingServices(add,{...props,cabinet,archiveSign:mat(0xffffff,sign("B  /  ARQUIVO","#203333","#decda4",480))});
+  }
   PLAN.forEach((row, z) =>
     [...row].forEach((v, x) => {
       if (v !== "." || theme) return;
@@ -560,22 +570,6 @@ export function createWorld(host) {
         lz = center(z);
       const maintenance = z >= 18,
         archive = !maintenance && x >= 16;
-      if ((x*17 + z*23) % 19 === 0) {
-        // Ceiling return, set to one side of the light and service pipes.
-        box(.73,.046,.65,lx+.97,HEIGHT-.025,lz+.93,props.shelf);
-        box(.65,.028,.57,lx+.97,HEIGHT-.048,lz+.93,props.tire);
-        for (let i=-3; i<=3; i++) box(.024,.028,.56,lx+.97+i*.085,HEIGHT-.072,lz+.93,props.metal);
-      }
-      if (maintenance) {
-        // Suspended parallel service pipes follow the accessible floor.
-        for (const offset of [-0.76, -0.52]) {
-          box(0.1, 0.1, TILE, lx + offset, HEIGHT - 0.18, lz, pipe);
-        }
-        box(.5,.055,.08,lx-.64,HEIGHT-.24,lz+.67,trim);
-        for (const dx of [-.85,-.43]) box(.023,.24,.05,lx+dx,HEIGHT-.12,lz+.67,trim);
-        if (z === 18 && free(x,17))
-          for (const dx of [-.76,-.52]) box(.1,.2,.1,lx+dx,HEIGHT-.1,lz-TILE/2+.05,pipe);
-      }
       const circuit = Math.abs((x * 73856093) ^ (z * 19349663));
       if (
         !special.includes(x + "," + z) &&
@@ -596,6 +590,13 @@ export function createWorld(host) {
         );
     }),
   );
+  if(kind==="market"){
+    // The sales floor extends over shelving cells, not just walkable ones.
+    for(const [column] of aisles)for(const row of [14,15,16]){
+      if(aisleLight(column,row)) lamps.push([center(column),center(row),.44]);
+    }
+    for(const column of chillers.filter(x=>x!==15)) lamps.push([center(column),19*TILE,.48]);
+  }
   function surface(type, w, h, rx, ry, x, y, z, bucket = null) {
     const divisions = theme?.natural && type === "floor" ? 3 : 5;
     const geo = new T.PlaneGeometry(w, h, divisions, divisions);
@@ -625,7 +626,7 @@ export function createWorld(host) {
           : archive
             ? 0.068
             : 0.085;
-      for (const [lx, lz] of nearby) {
+      for (const [lx, lz, strength=1] of nearby) {
         const dx = lx - px,
           dz = lz - pz,
           d2 = dx * dx + dz * dz;
@@ -635,7 +636,7 @@ export function createWorld(host) {
             ? Math.max(0.09, (dx * nx + dz * nz) / Math.sqrt(d2 + 0.1))
             : 0.89;
         light +=
-          (incidence * (type === "ceiling" ? 0.75 : 1.75)) /
+          (strength * incidence * (type === "ceiling" ? 0.75 : 1.75)) /
           (1 + d2 * 0.23 + (HEIGHT - py) * 0.18);
       }
       // Oclusão de ambiente: escurece junto do chão, do teto e dos cantos,
@@ -675,6 +676,13 @@ export function createWorld(host) {
       // Sparse pools of light in enclosed areas leave the intersections in shadow.
       const enclosed = !theme?.outdoor || theme.indoor?.(Math.floor(x / TILE), Math.floor(z / TILE));
       if (enclosed) light *= .66 + .17 * Math.cos(px * .46) * Math.sin(pz * .67);
+      if(!theme && (type==="wall" || type==="ceiling")){
+        // Uneven damp patches cross tile boundaries. Concentrate the stain
+        // at the ceiling line with a feathered edge on the wallpaper.
+        const drip=.45*Math.sin(px*.61+pz*.42)+.31*Math.cos(pz*1.24-px*.83)
+          +.24*Math.sin(px*2.1+pz*2.8);
+        ao*=1-.48*smooth(.41,.88,drip)*smooth(1.68,HEIGHT,py);
+      }
       const value = ao * Math.min(1.22, light + 0.023 * Math.sin(px * 2 + pz * 0.6));
       colors.push(
         value * (archive ? 0.86 : 1.04) * tint[0],
@@ -683,7 +691,7 @@ export function createWorld(host) {
       );
       const wallRepeat = theme ? theme.wallRepeat : maintenance || archive ? 1 : 2;
       const floorScale = theme ? theme.floorScale : 2.4;
-      if (type === "wall") uv.setXY(i, uv.getX(i) * wallRepeat, uv.getY(i));
+      if (type === "wall") uv.setXY(i, (uv.getX(i)*w+(TILE-w)/2)*wallRepeat/TILE, py/HEIGHT);
       else
         uv.setXY(
           i,
@@ -706,7 +714,13 @@ export function createWorld(host) {
     const a = center(x), b = center(z), s = TILE / 2, wb = theme.wallBucket;
     if (theme.indoor?.(x, z)) surface("ceiling", TILE, TILE, Math.PI / 2, 0, a, HEIGHT, b);
     if (!wb) return;
-    const isB = (tx, tz) => PLAN[tz]?.[tx] === "B";
+    const isB = (tx, tz) => {
+      if(kind==="market" && tx===x){
+        if(tz===12 && windows.includes(x))return false;
+        if(tz===19 && z===18 && chillers.includes(x))return false;
+      }
+      return PLAN[tz]?.[tx] === "B";
+    };
     if (isB(x, z - 1)) surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s, wb);
     if (isB(x, z + 1)) surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s, wb);
     if (isB(x - 1, z)) surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b, wb);
@@ -739,14 +753,23 @@ export function createWorld(host) {
         surface("wall", TILE, HEIGHT, 0, 0, a, HEIGHT / 2, b - s);
       if (PLAN[z + 1][x] === "#")
         surface("wall", TILE, HEIGHT, 0, Math.PI, a, HEIGHT / 2, b + s);
-      if (PLAN[z][x - 1] === "#")
+      if (kind==="office" && x===booth.x && z===booth.z){
+        // Split the west wall around the actual opening. The tile remains
+        // solid for movement, pursuit and sound occlusion.
+        const {width,sill,top}=booth, jamb=(TILE-width)/2;
+        for(const side of [-1,1])
+          surface("wall",jamb,HEIGHT,0,Math.PI/2,a-s,HEIGHT/2,b+side*(width+jamb)/2);
+        surface("wall",width,sill,0,Math.PI/2,a-s,sill/2,b);
+        surface("wall",width,HEIGHT-top,0,Math.PI/2,a-s,(top+HEIGHT)/2,b);
+      } else if (PLAN[z][x - 1] === "#")
         surface("wall", TILE, HEIGHT, 0, Math.PI / 2, a - s, HEIGHT / 2, b);
       if (PLAN[z][x + 1] === "#")
         surface("wall", TILE, HEIGHT, 0, -Math.PI / 2, a + s, HEIGHT / 2, b);
     }),
   );
   if (!theme?.natural)
-    wallMarks(scene, PLAN, (x,z) => free(x,z) || PLAN[z]?.[x] === "C", center, TILE, HEIGHT, canvasTexture, rng);
+    wallMarks(scene, PLAN, (x,z) => free(x,z) || PLAN[z]?.[x] === "C", center, TILE, HEIGHT, canvasTexture, rng,
+      kind==="office" ? receptionFaces : null);
   function placeSign(text, bg, fg, x, y, z, yaw, w, h) {
     panel(w, h, x, y, z, yaw, mat(0xbfbdb5,sign(text,bg,fg,384)));
   }
@@ -1092,7 +1115,7 @@ export function createWorld(host) {
   const mirrored = new Set([props.sodium, props.canopy, props.stripe, props.pump, props.carRed,
     props.carBlue, props.pearl, props.drum, props.glass, props.pole, machinery]);
   for (const [material, list] of boxes) {
-    if (!material.alphaTest && material !== props.sodium && material !== bulb && material !== props.shade)
+    if (!material.alphaTest && material !== props.sodium && material !== props.tube && material !== bulb && material !== props.shade)
       lightProps(material, lamp);
     else powered.push(material);
     addScenery(scene, material, list, multiDraw, mirrored.has(material));

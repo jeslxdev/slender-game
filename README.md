@@ -2,7 +2,7 @@
 
 Jogo de terror em primeira pessoa para navegador, em português. Recupere oito páginas e encontre a saída no Nível 0, na Rodovia 47, na Floresta, na Nevasca ou na Garagem. Na Rodovia 47, procure dinheiro nos veículos, compre e encha o galão e abasteça a viatura. Nos outros mapas, se faltar energia, acione três vezes o quadro antes de sair.
 
-No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. A menos de seis metros, encare o rosto da figura com o isqueiro aceso e sem obstáculos até completar o círculo de foco. Uma perda breve de mira reduz o progresso aos poucos. Os passos mudam conforme a superfície e dão pistas sobre a direção da perseguição, também atrás de você, principalmente com fones estéreo.
+No Nível 0, as três primeiras páginas provocam aparições. A perseguição começa na quarta página. Nos demais mapas, começa na primeira. A menos de seis metros, encare o rosto da figura com o isqueiro aceso e sem obstáculos até completar o círculo de foco. Uma perda breve de mira reduz o progresso aos poucos. Caminhar e correr produzem passadas diferentes. Os passos mudam conforme a superfície, inclusive nos tapetes das duas entradas do mercado, e dão pistas sobre a direção da perseguição, também atrás de você, principalmente com fones estéreo.
 
 A chama ilumina ao redor da mão mesmo quando falta energia. Na dificuldade normal, o isqueiro cheio dura 150 segundos. Cada refil recupera até 40% da capacidade. Apague a chama para guardar o isqueiro e poupar fluido.
 

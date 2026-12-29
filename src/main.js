@@ -13,7 +13,7 @@ import { createWorld } from "./world.js";
 import { MAP, MAPS, chooseMap } from "./maps.js";
 import { net, setupLobby, leaveRoom, backToLobby } from "./net.js";
 import { createPeers } from "./peers.js";
-import { footSurface } from "./foley.js";
+import { stepAt } from "./foley.js";
 import { soundSystem } from "./audio.js";
 import { playCapture } from "./capture.js";
 import { insideMarket, createRoadside, freshErrands, errandList, ITEMS, greet, thanks } from "./roadside.js";
@@ -1408,7 +1408,7 @@ function collectPage(id, mine, who) {
 }
 $("interact").onclick = interact;
 function surfaceAt(x, z) {
-  return footSurface(MAP.theme.kind, Math.floor(x / TILE), Math.floor(z / TILE));
+  return stepAt(MAP.theme.kind,x,z);
 }
 function update(dt) {
   const s = session;
